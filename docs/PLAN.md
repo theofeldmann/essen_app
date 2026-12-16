@@ -81,7 +81,7 @@ Zu jedem Punkt: **Was ist es**, **warum würde es dich erwischen**, und **welche
 
 ### Phase 0 – Freigabe dieses Plans ⛔ STOPP
 
-### Phase 1 – Vier Design-Richtungen ⛔ STOPP: du wählst eine aus
+### Phase 1 – Vier Design-Richtungen ✅ erledigt: gewählt **A · Klar** mit Rezept-Aufbau von **C** → siehe `DESIGN.md`
 - Mit `design-superpowers:creative` und `frontend-design` entstehen **4 deutlich verschiedene Richtungen**, jeweils mit denselben 3 Screens: **Kochmodus-Schritt**, **Rezept-Übersicht** und **Feed/Entdecken**. Mögliche Richtungen:
   - „Ruhig wie Apple Notes/Health, viel Weiß“
   - „Dunkler Küchenmodus mit hohem Kontrast“
