@@ -220,12 +220,17 @@ language sql stable security definer set search_path = '' as $$
     select 1 from public.reports r where r.reporter_id = reporter and r.reported_user_id = reported)
 $$;
 
--- Meldungen pro Tag begrenzen (gegen Fluten der Moderations-Warteschlange)
-create function private.reports_last_24h(uid uuid) returns integer
-language sql stable security definer set search_path = '' as $$
-  select count(*)::integer from public.reports r
-  where r.reporter_id = uid and r.created_at > now() - interval '24 hours'
-$$;
+-- Meldungen pro Tag begrenzen (gegen Fluten der Moderations-Warteschlange).
+-- Gleichzeitige Meldungen desselben Nutzers werden per Sperre nacheinander geprüft.
+create function private.check_report_quota(uid uuid) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('report:' || uid::text, 0));
+  if (select count(*) from public.reports r
+      where r.reporter_id = uid and r.created_at > now() - interval '24 hours') >= 20 then
+    raise exception 'Zu viele Meldungen heute – bitte morgen wieder' using errcode = '42501';
+  end if;
+end $$;
 
 create function private.is_banned(uid uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -357,6 +362,38 @@ create trigger blocks_remove_follows
   after insert on public.blocks
   for each row execute function private.blocks_remove_follows();
 
+-- Meldungen: Zeitpunkt und Status setzt der Server; Tageslimit für Nutzer der App.
+create function private.reports_before_insert() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.created_at := now();
+  new.status := 'open';
+  new.resolved_by := null;
+  new.resolved_at := null;
+  if current_user = 'authenticated' then
+    perform private.check_report_quota(new.reporter_id);
+  end if;
+  return new;
+end $$;
+
+create trigger reports_before_insert
+  before insert on public.reports
+  for each row execute function private.reports_before_insert();
+
+-- Zustimmung zu den Nutzungsbedingungen: Zeitpunkt setzt der Server, zurücknehmen geht nicht.
+create function private.profiles_before_update() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.terms_accepted_at is distinct from old.terms_accepted_at then
+    new.terms_accepted_at := case when new.terms_accepted_at is null then old.terms_accepted_at else now() end;
+  end if;
+  return new;
+end $$;
+
+create trigger profiles_before_update
+  before update on public.profiles
+  for each row execute function private.profiles_before_update();
+
 revoke all on all functions in schema private from public;
 grant execute on all functions in schema private to anon, authenticated, service_role;
 
@@ -386,7 +423,8 @@ grant delete on public.recipes to authenticated;
 
 grant insert, update, delete on public.ingredients, public.steps, public.step_ingredients to authenticated;
 grant select, insert, delete on public.follows, public.likes, public.saves, public.blocks to authenticated;
-grant select, insert on public.reports to authenticated;
+grant select on public.reports to authenticated;
+grant insert (reporter_id, recipe_id, reported_user_id, reason, details) on public.reports to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- Row Level Security
@@ -514,16 +552,16 @@ create policy reports_select on public.reports for select to authenticated
   using (reporter_id = (select auth.uid()) or (select private.is_admin()));
 create policy reports_insert on public.reports for insert to authenticated
   with check (
-    reporter_id = (select auth.uid()) and status = 'open'
-    and resolved_by is null and resolved_at is null
+    reporter_id = (select auth.uid())
     and private.can_post()
-    and private.reports_last_24h((select auth.uid())) < 20
-    -- nur melden, was man auch sehen darf (Nutzer auch dann, wenn man sie schon blockiert hat)
+    -- nur melden, was man auch sehen darf; Nutzer, die ICH blockiert habe, auch nachträglich
+    -- (wer selbst blockiert wurde, kann den Blockierenden nicht melden)
     and (recipe_id is null or exists (select 1 from public.recipes r where r.id = recipe_id))
     and (reported_user_id is null
          or (reported_user_id <> (select auth.uid())
              and (exists (select 1 from public.profiles p where p.id = reported_user_id)
-                  or private.is_blocked_between((select auth.uid()), reported_user_id))))
+                  or exists (select 1 from public.blocks b
+                             where b.blocker_id = (select auth.uid()) and b.blocked_id = reported_user_id))))
   );
 
 -- -----------------------------------------------------------------------------

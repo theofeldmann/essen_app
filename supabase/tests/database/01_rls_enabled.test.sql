@@ -39,7 +39,7 @@ select results_eq(
      where grantee = 'authenticated' and table_schema = 'public' group by 1 order by 1 $$,
   $$ values ('blocks', 'DELETE,INSERT,SELECT'), ('follows', 'DELETE,INSERT,SELECT'),
             ('ingredients', 'DELETE,INSERT,SELECT,UPDATE'), ('likes', 'DELETE,INSERT,SELECT'),
-            ('recipes', 'DELETE,SELECT'), ('reports', 'INSERT,SELECT'), ('saves', 'DELETE,INSERT,SELECT'),
+            ('recipes', 'DELETE,SELECT'), ('reports', 'SELECT'), ('saves', 'DELETE,INSERT,SELECT'),
             ('step_ingredients', 'DELETE,INSERT,SELECT,UPDATE'), ('steps', 'DELETE,INSERT,SELECT,UPDATE') $$,
   'authenticated hat nur die vorgesehenen Tabellenrechte (Rest pro Spalte)');
 select results_eq(

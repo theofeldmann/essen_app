@@ -2,7 +2,7 @@
 --   alice 1111…  bob 2222…  carol 3333…  dave 4444…  eve 5555… (AGB nicht akzeptiert)
 --   bob <-> alice folgen sich, carol folgt dave
 begin;
-select plan(39);
+select plan(52);
 select tests.seed_world();
 
 -- ---------- Bucket ----------
@@ -10,9 +10,8 @@ select results_eq(
   $$ select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'images' $$,
   $$ values (false, 5242880::bigint, array['image/jpeg', 'image/webp']) $$,
   'Bild-Bucket: privat, max. 5 MB, nur JPEG/WebP');
-select ok(not has_table_privilege('authenticated', 'private.upload_log', 'select')
-          and not has_table_privilege('authenticated', 'private.upload_log', 'insert'),
-  'Upload-Protokoll ist für Nutzer nicht zugänglich');
+select is((select provolatile::text from pg_proc where oid = 'private.upload_allowed(uuid)'::regprocedure), 's',
+  'Upload-Prüfung ist nur lesend (der Speicher-Server rollt seine Probe zurück)');
 
 -- ---------- Blockieren ----------
 select tests.login_as('22222222-2222-2222-2222-222222222222');
@@ -180,6 +179,10 @@ values ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-2222222
 select lives_ok($$ insert into public.reports (reporter_id, reported_user_id, reason)
                    values ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222', 'spam') $$,
   'blockierten Nutzer nachträglich melden');
+select tests.login_as('22222222-2222-2222-2222-222222222222');
+select throws_ok($$ insert into public.reports (reporter_id, reported_user_id, reason)
+                    values ('22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333', 'spam') $$,
+  '42501', null, 'wer blockiert wurde, kann den Blockierenden nicht melden');
 
 -- jedes Ziel nur einmal
 select tests.logout();
@@ -196,12 +199,89 @@ insert into public.reports (reporter_id, recipe_id, reason)
 select '11111111-1111-1111-1111-111111111111', ('e0000000-0000-0000-0000-' || lpad(g::text, 12, '0'))::uuid, 'spam'
 from generate_series(1, 19) g;
 select tests.login_as('11111111-1111-1111-1111-111111111111');
+select throws_ok($$ insert into public.reports (reporter_id, reported_user_id, reason, created_at)
+                    values ('11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'spam',
+                            '2000-01-01') $$,
+  '42501', null, 'Meldezeitpunkt kann nicht vorgegeben werden');
 select lives_ok($$ insert into public.reports (reporter_id, reported_user_id, reason)
                    values ('11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'spam') $$,
   'die 20. Meldung am Tag klappt');
 select throws_ok($$ insert into public.reports (reporter_id, reported_user_id, reason)
                     values ('11111111-1111-1111-1111-111111111111', '55555555-5555-5555-5555-555555555555', 'spam') $$,
   '42501', null, 'höchstens 20 Meldungen pro Tag');
+
+-- ---------- Bilder von Schritten und Profilen ----------
+select tests.logout();
+delete from public.reports;
+delete from public.blocks;
+update public.profiles set banned_at = null;
+insert into public.follows (follower_id, followee_id)
+values ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111')
+on conflict do nothing;
+select tests.login_as('11111111-1111-1111-1111-111111111111');
+select tests.storage_upload('11111111-1111-1111-1111-111111111111/schritt.jpg');
+select tests.storage_upload('11111111-1111-1111-1111-111111111111/ich.jpg');
+update public.steps set image_path = '11111111-1111-1111-1111-111111111111/schritt.jpg'
+where id = 'a2000000-0000-0000-0000-000000000002';
+update public.profiles set avatar_path = '11111111-1111-1111-1111-111111111111/ich.jpg'
+where id = '11111111-1111-1111-1111-111111111111';
+select tests.login_as('22222222-2222-2222-2222-222222222222');
+select results_eq($$ select name from storage.objects where name like '1111%' order by name $$,
+  $$ values ('11111111-1111-1111-1111-111111111111/ich.jpg'), ('11111111-1111-1111-1111-111111111111/schritt.jpg') $$,
+  'Follower sieht Schrittbild und Profilbild');
+select tests.login_as('33333333-3333-3333-3333-333333333333');
+select results_eq($$ select name from storage.objects where name like '1111%' $$,
+  $$ values ('11111111-1111-1111-1111-111111111111/ich.jpg') $$,
+  'Fremde sehen das Profilbild, aber kein Schrittbild eines Follower-Rezepts');
+select tests.login_anon();
+select is((select count(*)::int from storage.objects where name like '1111%'), 0,
+  'anon sieht weder Schritt- noch Profilbilder');
+select tests.login_as('11111111-1111-1111-1111-111111111111');
+insert into public.blocks (blocker_id, blocked_id)
+values ('11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333');
+select tests.login_as('33333333-3333-3333-3333-333333333333');
+select is((select count(*)::int from storage.objects where name like '1111%'), 0,
+  'Blockierte sehen das Profilbild nicht');
+select tests.login_as('22222222-2222-2222-2222-222222222222');
+insert into public.reports (reporter_id, reported_user_id, reason)
+values ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', 'spam');
+select is((select count(*)::int from storage.objects where name like '1111%'), 0,
+  'nach dem Melden sind auch die Bilder des Nutzers verborgen');
+select tests.logout();
+delete from public.reports;
+delete from public.blocks;
+update public.profiles set banned_at = now() where id = '11111111-1111-1111-1111-111111111111';
+select tests.login_as('22222222-2222-2222-2222-222222222222');
+select is((select count(*)::int from storage.objects where name like '1111%'), 0,
+  'Bilder gesperrter Nutzer sind verborgen');
+
+-- ---------- Gesperrte: auch Zutaten und Zuordnungen ----------
+select tests.login_as('11111111-1111-1111-1111-111111111111');
+select throws_ok($$ insert into public.ingredients (recipe_id, position, name)
+                    values ('a0000000-0000-0000-0000-000000000002', 7, 'Zucker') $$,
+  '42501', null, 'Gesperrte schreiben keine Zutaten');
+select throws_ok($$ insert into public.step_ingredients (recipe_id, step_id, ingredient_id)
+                    values ('a0000000-0000-0000-0000-000000000001', 'a2000000-0000-0000-0000-000000000001',
+                            'a1000000-0000-0000-0000-000000000001') $$,
+  '42501', null, 'Gesperrte schreiben keine Zuordnungen');
+
+-- ---------- zweite Verteidigungslinie: Trigger auch ohne Spaltenrechte ----------
+select tests.logout();
+select throws_ok($$ update public.recipes set owner_id = '22222222-2222-2222-2222-222222222222'
+                    where id = 'a0000000-0000-0000-0000-000000000002' $$,
+  '42501', 'owner_id ist unveränderlich', 'Trigger schützt owner_id');
+select throws_ok($$ update public.recipes set source_url = 'https://example.com/x'
+                    where id = 'a0000000-0000-0000-0000-000000000004' $$,
+  '42501', 'source_url ist unveränderlich', 'Trigger schützt source_url');
+
+-- ---------- Zustimmung zu den Nutzungsbedingungen ----------
+select tests.login_as('22222222-2222-2222-2222-222222222222');
+update public.profiles set terms_accepted_at = '2000-01-01' where id = '22222222-2222-2222-2222-222222222222';
+update public.profiles set terms_accepted_at = null where id = '22222222-2222-2222-2222-222222222222';
+select tests.logout();
+select ok((select terms_accepted_at > now() - interval '1 minute' from public.profiles
+           where id = '22222222-2222-2222-2222-222222222222'),
+  'Zustimmungszeitpunkt setzt der Server und lässt sich nicht zurücknehmen');
 
 select tests.logout();
 select * from finish();

@@ -90,7 +90,7 @@ Zu jedem Punkt: **Was ist es**, **warum würde es dich erwischen**, und **welche
 - Jede Richtung kommt als klickbare HTML-Vorschau (privates Artifact) in iPhone-Größe, in Hell und Dunkel. Es werden nur Elemente verwendet, die es auch nativ gibt (Systemschrift, SF Symbols, iOS-Blätter und -Listen), damit die Übersetzung in die App 1:1 klappt.
 - Ergebnis: `DESIGN.md` mit Farben, Schriftgrößen, Abständen, Radien, Haptik und Animationen (mit `design-superpowers:ds-make`).
 
-### Phase 2 – Fundament ✅ lokal fertig (App-Gerüst, Design-Tokens, Migrationen + 139 pgTAP-Tests grün, Review-Befunde eingearbeitet) – wartet auf den Stopp „Supabase-Projekt anlegen“
+### Phase 2 – Fundament ✅ lokal fertig (App-Gerüst, Design-Tokens, Migrationen + 154 pgTAP-Tests grün, Befunde aus zwei Reviews eingearbeitet) – wartet auf den Stopp „Supabase-Projekt anlegen“
 - Expo-Projekt (aktuelles SDK) mit expo-router, TypeScript strict, ESLint und Jest.
 - **Datenmodell** (Supabase-Migrationen):
   - `profiles` (mit `is_admin`, Zeitpunkt der Zustimmung zu den Nutzungsbedingungen)
@@ -103,7 +103,7 @@ Zu jedem Punkt: **Was ist es**, **warum würde es dich erwischen**, und **welche
   - `public` ist nur für `seed` erlaubt
   - Ein Trigger macht `source_type` unveränderlich, Kopien erben ihn
 - RLS-Regeln plus pgTAP-Tests für jede Tabelle. Speicher-Bucket mit Regeln pro Nutzer-Ordner. Start-Rezepte haben keinen Besitzer (`owner_id` leer) und werden serverseitig mit `service_role` eingespielt.
-- ⛔ STOPP vor dem Anlegen des Supabase-Projekts (Organisation, Region, Kosten bestätigen).
+- ⛔ STOPP vor dem Anlegen des Supabase-Projekts (Organisation, Region, Kosten bestätigen). Danach: Tests zusätzlich gegen die echte lokale Supabase-Umgebung, mit echten Uploads über den Speicher-Server.
 
 ### Phase 3 – Kochmodus (das Herz), offline und ohne Login
 - Ein Schritt pro Bildschirm, große „Fertig“-Fläche unten, Wischen zurück und weiter, Fortschrittsbalken, Haptik.
@@ -141,7 +141,7 @@ Zu jedem Punkt: **Was ist es**, **warum würde es dich erwischen**, und **welche
 ---
 
 ## 4. Kritische Dateien / Struktur
-- `app/` – Screens (expo-router): `(tabs)/entdecken`, `(tabs)/feed`, `(tabs)/meine`, `recipe/[id]`, `cook/[id]`, `editor/[id]`, `settings`, `admin`
+- `src/app/` – Screens (expo-router): `(tabs)/index` (Entdecken), `(tabs)/feed`, `(tabs)/meine`, `(tabs)/profil`, `recipe/[id]`, `cook/[id]`, `editor/[id]`, `settings`, `admin`
 - `src/features/cook/` – Ablauf des Kochmodus, Timer, Sprache
 - `src/lib/scaling/`, `src/lib/units/` – Umrechnung (mit Tests)
 - `src/design/` – Design-Tokens aus `DESIGN.md`

@@ -12,34 +12,19 @@ on conflict (id) do update
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
--- Jeder Upload (auch Überschreiben) wird protokolliert. Gezählt wird das Protokoll, nicht die
--- vorhandenen Dateien – sonst könnte man löschen und neu hochladen.
-create table private.upload_log (
-  user_id    uuid not null references auth.users (id) on delete cascade,
-  created_at timestamptz not null default now()
-);
-create index upload_log_user_idx on private.upload_log (user_id, created_at);
-alter table private.upload_log enable row level security;  -- kein Zugriff außer über die Funktion
-revoke all on private.upload_log from public, anon, authenticated;
-
--- Prüft das Tageslimit und zählt den Upload. Wird in der Speicher-Regel aufgerufen; schlägt der
--- Upload aus einem anderen Grund fehl, wird der Eintrag mit zurückgerollt.
-create function private.register_upload(uid uuid) returns boolean
-language plpgsql volatile security definer set search_path = '' as $$
-begin
-  if uid is null then
-    return false;
-  end if;
-  -- gleichzeitige Uploads desselben Nutzers nacheinander prüfen
-  perform pg_advisory_xact_lock(hashtextextended('upload:' || uid::text, 0));
-  if (select count(*) from private.upload_log l
-      where l.user_id = uid and l.created_at > now() - interval '24 hours') >= 50 then
-    return false;
-  end if;
-  delete from private.upload_log l where l.user_id = uid and l.created_at < now() - interval '2 days';
-  insert into private.upload_log (user_id) values (uid);
-  return true;
-end $$;
+-- Upload-Grenzen. Wichtig: Der Supabase-Speicher-Server prüft die Regeln mit einem Probe-Insert,
+-- den er zurückrollt, und schreibt dann selbst. Die Prüfung darf deshalb nur LESEN, nicht zählen.
+--   * höchstens 50 neue oder überschriebene Dateien in 24 Stunden
+--   * höchstens 500 Dateien insgesamt pro Nutzer (begrenzt Speicher auch bei Löschen + Neuladen)
+create function private.upload_allowed(uid uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select uid is not null
+     and (select count(*) from storage.objects o
+          where o.bucket_id = 'images' and o.owner_id = uid::text
+            and greatest(o.created_at, coalesce(o.updated_at, o.created_at)) > now() - interval '24 hours') < 50
+     and (select count(*) from storage.objects o
+          where o.bucket_id = 'images' and o.owner_id = uid::text) < 500
+$$;
 
 -- Profilbild sichtbar? Nur für Angemeldete, nicht bei gesperrten oder blockierten Profilen.
 create function private.avatar_is_visible(path text) returns boolean
@@ -48,7 +33,9 @@ language sql stable security definer set search_path = '' as $$
     select 1 from public.profiles p
     where p.avatar_path = path
       and (p.id = auth.uid()
-           or (p.banned_at is null and not private.is_blocked_between(auth.uid(), p.id))))
+           or (p.banned_at is null
+               and not private.is_blocked_between(auth.uid(), p.id)
+               and not private.has_reported_user(auth.uid(), p.id))))
 $$;
 
 -- Ist das Bild Teil eines Rezepts/Profils, das der Aufrufer sehen darf?
@@ -60,10 +47,10 @@ language sql stable set search_path = '' as $$
       or private.avatar_is_visible(path)
 $$;
 
-revoke all on function private.register_upload(uuid) from public;
+revoke all on function private.upload_allowed(uuid) from public;
 revoke all on function private.image_is_visible(text) from public;
 revoke all on function private.avatar_is_visible(text) from public;
-grant execute on function private.register_upload(uuid) to authenticated, service_role;
+grant execute on function private.upload_allowed(uuid) to authenticated, service_role;
 grant execute on function private.image_is_visible(text) to anon, authenticated, service_role;
 grant execute on function private.avatar_is_visible(text) to anon, authenticated, service_role;
 
@@ -82,10 +69,10 @@ create policy images_insert on storage.objects for insert to authenticated
     and (storage.foldername(name))[1] = (select auth.uid())::text
     and lower(storage.extension(name)) in ('jpg', 'jpeg', 'webp')
     and private.can_post()
-    and private.register_upload((select auth.uid()))
+    and private.upload_allowed((select auth.uid()))
   );
 
--- Überschreiben/Umbenennen: gleiche Regeln wie beim Hochladen, zählt als Upload
+-- Überschreiben/Umbenennen: gleiche Regeln wie beim Hochladen
 create policy images_update on storage.objects for update to authenticated
   using (bucket_id = 'images' and (storage.foldername(name))[1] = (select auth.uid())::text)
   with check (
@@ -93,7 +80,7 @@ create policy images_update on storage.objects for update to authenticated
     and (storage.foldername(name))[1] = (select auth.uid())::text
     and lower(storage.extension(name)) in ('jpg', 'jpeg', 'webp')
     and private.can_post()
-    and private.register_upload((select auth.uid()))
+    and private.upload_allowed((select auth.uid()))
   );
 
 create policy images_delete on storage.objects for delete to authenticated

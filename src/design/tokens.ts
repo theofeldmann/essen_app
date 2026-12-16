@@ -78,6 +78,9 @@ export const minTouch = 44;
 /** Haarlinie zwischen Abschnitten (DESIGN.md: separator, 0,5 pt). */
 export const hairline = 0.5;
 
+/** Rahmen des Timer-Knopfs in `accent`, damit er sich mit 3:1 abhebt (DESIGN.md Abschnitt 1). */
+export const controlBorder = 1.5;
+
 /** Feste Größen aus DESIGN.md (Abschnitt 3 und 4), in pt. */
 export const size = {
   /** „Fertig“- und Zurück-Knopf im Kochmodus */
@@ -113,4 +116,5 @@ export const type = {
   kicker: { fontSize: 13, lineHeight: 18, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
   button: { fontSize: 18, lineHeight: 22, fontWeight: '600' },
   cookButton: { fontSize: 20, lineHeight: 24, fontWeight: '600' },
+  caption2: { fontSize: 10, lineHeight: 13, fontWeight: '500' },
 } as const;

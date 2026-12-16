@@ -14,7 +14,9 @@ npm run test:db
 
 Startet ein frisches, temporäres Postgres, spielt Nachbildung und Migrationen ein und führt alle Tests mit `pg_prove` aus. Voraussetzung: Postgres 15+ mit pgTAP (`apt-get install postgresql-16-pgtap`).
 
-Sobald das Supabase-Projekt existiert, laufen dieselben Tests zusätzlich mit `supabase test db` gegen die lokale Supabase-Umgebung.
+Die Nachbildung bildet auch den Upload-Ablauf des echten Speicher-Servers nach: erst eine Probe mit den Rechten des Nutzers, die zurückgerollt wird, dann das Schreiben mit Admin-Rechten (`tests.storage_upload`).
+
+Sobald das Supabase-Projekt existiert, kommt ein zweiter Testlauf gegen die echte lokale Supabase-Umgebung (`supabase start`). Dazu gehören echte Uploads über den Speicher-Server, die das Tageslimit prüfen. Die Hilfen aus `tests/local/` werden dafür in eine Variante ohne `create role` überführt.
 
 ## Wichtigste Regeln
 
@@ -31,11 +33,13 @@ Sobald das Supabase-Projekt existiert, laufen dieselben Tests zusätzlich mit `s
 - Admins sehen für die Moderation alle Profile und alle nicht privaten Inhalte, auch gemeldete, ausgeblendete und gesperrte, aber nie private Rezepte.
 - **Melden:** Jedes Ziel nur einmal, höchstens 20 Meldungen pro Tag. Gemeldete Rezepte und Nutzer verschwinden sofort für den Meldenden. Bereits blockierte Nutzer lassen sich trotzdem melden.
 - **Ausgeblendete Rezepte** (`hidden_at`, setzt nur die Moderation) lassen sich nicht per Kopie wieder veröffentlichen.
-- **Upload-Limit:** Gezählt wird jeder Upload (auch Überschreiben) in `private.upload_log`, nicht die vorhandenen Dateien. Löschen und neu Hochladen umgeht das Limit also nicht.
+- **Upload-Limit:** Höchstens 50 neue oder überschriebene Dateien in 24 Stunden und höchstens 500 Dateien pro Nutzer. Die Prüfung darf nur lesen, weil der Supabase-Speicher-Server die Regeln mit einem Probe-Insert prüft, den er zurückrollt. Wer löscht und neu hochlädt, kann mehr als 50 Uploads am Tag machen, belegt aber nie mehr als 500 × 5 MB Speicher.
+- **Melden:** Zeitpunkt und Status setzt der Server. Das Tageslimit wird unter einer Sperre geprüft, damit gleichzeitige Meldungen es nicht überlisten.
 
 ## Bekannte Grenzen
 
 - Wer ein fremdes Rezept von Hand abtippt, kann es als „eigenes“ anlegen. Das kann keine Datenbank erkennen. Dagegen helfen die Nutzungsbedingungen und das Melden mit Grund „copyright“. Import und KI speichern ihre Entwürfe in Phase 5 serverseitig, damit die App sie nicht umetikettieren kann.
+- Ein sichtbares fremdes Bild kann man herunterladen (oder serverseitig kopieren) und als eigenes hochladen. Das kann keine Datenbank verhindern. Die Kopierfunktion der App übernimmt deshalb nie Bilder.
 - Supabase prüft beim Upload nur den angegebenen Dateityp, nicht den Inhalt. Die App wandelt jedes Bild vor dem Upload neu in JPEG um (Phase 4). Dabei verschwinden auch die Metadaten.
 
 ## Regeln für künftige Migrationen

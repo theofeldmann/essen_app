@@ -83,3 +83,23 @@ begin
     ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222'),
     ('33333333-3333-3333-3333-333333333333', '44444444-4444-4444-4444-444444444444');
 end $$;
+
+-- Bildet den Upload des echten Supabase-Speicher-Servers nach:
+-- 1) Probe-Insert mit den Rechten des Nutzers (prüft die RLS-Regeln) – wird IMMER zurückgerollt
+-- 2) der eigentliche Datensatz wird mit Admin-Rechten geschrieben (owner_id = Nutzer)
+create function tests.storage_upload(p_name text) returns void language plpgsql as $$
+declare
+  uid  text := auth.uid()::text;
+  prev text := current_setting('role');
+begin
+  begin
+    insert into storage.objects (bucket_id, name) values ('images', p_name);
+    raise exception 'probe' using errcode = 'TSTRB';
+  exception when sqlstate 'TSTRB' then
+    null;  -- Probe bestanden, zurückgerollt
+  end;
+  perform set_config('role', 'none', true);
+  insert into storage.objects (bucket_id, name, owner_id) values ('images', p_name, uid)
+  on conflict (bucket_id, name) do update set updated_at = now();
+  perform set_config('role', prev, true);
+end $$;

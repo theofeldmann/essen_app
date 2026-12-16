@@ -1,6 +1,6 @@
 -- Speicher-Regeln, Datenintegrität und Konto löschen.
 begin;
-select plan(20);
+select plan(22);
 select tests.seed_world();
 
 -- Bild des Start-Rezepts liegt im Speicher
@@ -8,17 +8,13 @@ insert into storage.objects (bucket_id, name, owner_id) values ('images', 'seed/
 
 -- ---------- Hochladen ----------
 select tests.login_as('11111111-1111-1111-1111-111111111111');
-select lives_ok($$ insert into storage.objects (bucket_id, name)
-                   values ('images', '11111111-1111-1111-1111-111111111111/cover.jpg') $$,
+select lives_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/cover.jpg') $$,
   'Upload in den eigenen Ordner');
-select throws_ok($$ insert into storage.objects (bucket_id, name)
-                    values ('images', '22222222-2222-2222-2222-222222222222/fremd.jpg') $$,
+select throws_ok($$ select tests.storage_upload('22222222-2222-2222-2222-222222222222/fremd.jpg') $$,
   '42501', null, 'kein Upload in fremde Ordner');
-select throws_ok($$ insert into storage.objects (bucket_id, name)
-                    values ('images', '11111111-1111-1111-1111-111111111111/skript.svg') $$,
+select throws_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/skript.svg') $$,
   '42501', null, 'nur JPEG/WebP');
-select throws_ok($$ insert into storage.objects (bucket_id, name)
-                    values ('images', 'seed/fake.jpg') $$,
+select throws_ok($$ select tests.storage_upload('seed/fake.jpg') $$,
   '42501', null, 'kein Upload in den Start-Rezept-Ordner');
 
 -- ---------- Sichtbarkeit von Bildern ----------
@@ -56,17 +52,29 @@ select tests.logout();
 select is((select count(*)::int from storage.objects where name like '1111%'), 1,
   'Fremde können keine Bilder löschen');
 
--- ---------- Tageslimit (gezählt wird jeder Upload, nicht die vorhandenen Dateien) ----------
--- alice hat oben bereits 1 Bild hochgeladen; 48 weitere Einträge -> 49
-insert into private.upload_log (user_id) select '11111111-1111-1111-1111-111111111111' from generate_series(1, 48);
+-- ---------- Upload-Grenzen (über den nachgebildeten Speicher-Server) ----------
+-- alice hat oben bereits 1 Bild (cover.jpg); 48 weitere heutige Dateien -> 49
+select tests.logout();
+insert into storage.objects (bucket_id, name, owner_id)
+select 'images', '11111111-1111-1111-1111-111111111111/' || g || '.jpg', '11111111-1111-1111-1111-111111111111' from generate_series(1, 48) g;
 select tests.login_as('11111111-1111-1111-1111-111111111111');
-select lives_ok($$ insert into storage.objects (bucket_id, name) values ('images', '11111111-1111-1111-1111-111111111111/nr50.jpg') $$,
-  'der 50. Upload am Tag klappt');
-select throws_ok($$ insert into storage.objects (bucket_id, name) values ('images', '11111111-1111-1111-1111-111111111111/zuviel.jpg') $$,
+select lives_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/nr50.jpg') $$, 'der 50. Upload am Tag klappt');
+select throws_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/zuviel.jpg') $$,
   '42501', null, 'höchstens 50 Uploads pro Tag');
-delete from storage.objects where name like '11111111-1111-1111-1111-111111111111/%';
-select throws_ok($$ insert into storage.objects (bucket_id, name) values ('images', '11111111-1111-1111-1111-111111111111/neu.jpg') $$,
-  '42501', null, 'Löschen und neu Hochladen umgeht das Tageslimit nicht');
+select throws_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/1.jpg') $$,
+  '42501', null, 'auch Überschreiben zählt zum Tageslimit');
+select tests.logout();
+update storage.objects set created_at = now() - interval '2 days', updated_at = now() - interval '2 days'
+where owner_id = '11111111-1111-1111-1111-111111111111';
+select tests.login_as('11111111-1111-1111-1111-111111111111');
+select lives_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/morgen.jpg') $$, 'nach 24 Stunden geht es wieder');
+select tests.logout();
+insert into storage.objects (bucket_id, name, created_at, updated_at, owner_id)
+select 'images', '11111111-1111-1111-1111-111111111111/alt' || g || '.jpg', now() - interval '3 days', now() - interval '3 days', '11111111-1111-1111-1111-111111111111'
+from generate_series(1, 449) g;
+select tests.login_as('11111111-1111-1111-1111-111111111111');
+select throws_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/zuviele.jpg') $$,
+  '42501', null, 'höchstens 500 Dateien pro Nutzer insgesamt');
 
 -- ---------- Integrität ----------
 select throws_ok($$ insert into public.step_ingredients (recipe_id, step_id, ingredient_id)
