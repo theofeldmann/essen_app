@@ -28,4 +28,18 @@ Sobald das Supabase-Projekt existiert, laufen dieselben Tests zusätzlich mit `s
 ## Bewusste Entscheidungen für v1
 
 - „Follower“ heißt: Jeder angemeldete Nutzer kann folgen, ohne Bestätigung. Für einen Kreis aus Freunden reicht das. Folge-Anfragen wären eine Erweiterung für Phase 2.
-- Admins sehen für die Moderation alle nicht privaten Inhalte, auch gemeldete und gesperrte, aber nie private Rezepte.
+- Admins sehen für die Moderation alle Profile und alle nicht privaten Inhalte, auch gemeldete, ausgeblendete und gesperrte, aber nie private Rezepte.
+- **Melden:** Jedes Ziel nur einmal, höchstens 20 Meldungen pro Tag. Gemeldete Rezepte und Nutzer verschwinden sofort für den Meldenden. Bereits blockierte Nutzer lassen sich trotzdem melden.
+- **Ausgeblendete Rezepte** (`hidden_at`, setzt nur die Moderation) lassen sich nicht per Kopie wieder veröffentlichen.
+- **Upload-Limit:** Gezählt wird jeder Upload (auch Überschreiben) in `private.upload_log`, nicht die vorhandenen Dateien. Löschen und neu Hochladen umgeht das Limit also nicht.
+
+## Bekannte Grenzen
+
+- Wer ein fremdes Rezept von Hand abtippt, kann es als „eigenes“ anlegen. Das kann keine Datenbank erkennen. Dagegen helfen die Nutzungsbedingungen und das Melden mit Grund „copyright“. Import und KI speichern ihre Entwürfe in Phase 5 serverseitig, damit die App sie nicht umetikettieren kann.
+- Supabase prüft beim Upload nur den angegebenen Dateityp, nicht den Inhalt. Die App wandelt jedes Bild vor dem Upload neu in JPEG um (Phase 4). Dabei verschwinden auch die Metadaten.
+
+## Regeln für künftige Migrationen
+
+- Neue Tabellen in `public` bekommen **keine** automatischen Rechte mehr: Rechte und RLS-Regeln ausdrücklich vergeben.
+- Neue Funktionen in `public` sind über die API aufrufbar. Deshalb immer `revoke all on function … from public, anon` und gezielt `grant`. Hilfsfunktionen gehören ins Schema `private`.
+- Ein Test (`01_rls_enabled`) schlägt fehl, wenn sich die Rechte von anon/authenticated unerwartet ändern.

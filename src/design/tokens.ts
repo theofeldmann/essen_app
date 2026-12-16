@@ -75,6 +75,29 @@ export const radius = {
 /** Mindestgröße für Tippflächen (Apple HIG). */
 export const minTouch = 44;
 
+/** Haarlinie zwischen Abschnitten (DESIGN.md: separator, 0,5 pt). */
+export const hairline = 0.5;
+
+/** Feste Größen aus DESIGN.md (Abschnitt 3 und 4), in pt. */
+export const size = {
+  /** „Fertig“- und Zurück-Knopf im Kochmodus */
+  cookButton: 64,
+  /** „Kochen starten“ auf der Rezeptseite */
+  startButton: 56,
+  /** Pillen („Folgen“) und segmentierte Auswahl */
+  pill: 44,
+  /** Icon-Knöpfe (rund) */
+  iconButton: 44,
+  /** Avatar in der Autor-Zeile */
+  avatar: 40,
+} as const;
+
+/** Bewegung (DESIGN.md Abschnitt 6). Bei „Bewegung reduzieren“ überblenden statt schieben. */
+export const motion = {
+  stepTransition: { durationMs: 250, damping: 20 },
+  likePop: { scale: [1, 1.15, 1] as const },
+} as const;
+
 /**
  * Typografie: Systemschrift (SF Pro). Größen sind die Default-Werte der iOS-Text-Styles;
  * mit allowFontScaling (Standard in RN) skaliert Dynamic Type automatisch.

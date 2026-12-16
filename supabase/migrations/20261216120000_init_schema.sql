@@ -77,6 +77,7 @@ create table public.recipes (
 create index recipes_owner_idx on public.recipes (owner_id);
 create index recipes_visibility_idx on public.recipes (visibility) where hidden_at is null;
 create index recipes_origin_idx on public.recipes (origin_recipe_id);
+create index recipes_cover_idx on public.recipes (cover_path) where cover_path is not null;
 
 create table public.ingredients (
   id         uuid primary key default gen_random_uuid(),
@@ -117,6 +118,8 @@ create table public.step_ingredients (
 
 create index ingredients_recipe_idx on public.ingredients (recipe_id);
 create index steps_recipe_idx on public.steps (recipe_id);
+create index steps_image_idx on public.steps (image_path) where image_path is not null;
+create index profiles_avatar_idx on public.profiles (avatar_path) where avatar_path is not null;
 create index step_ingredients_recipe_idx on public.step_ingredients (recipe_id);
 
 -- -----------------------------------------------------------------------------
@@ -170,7 +173,9 @@ create table public.reports (
   check (num_nonnulls(recipe_id, reported_user_id) = 1)
 );
 create index reports_status_idx on public.reports (status, created_at);
-create index reports_reporter_idx on public.reports (reporter_id);
+create index reports_reporter_idx on public.reports (reporter_id, created_at);
+create unique index reports_once_per_recipe on public.reports (reporter_id, recipe_id) where recipe_id is not null;
+create unique index reports_once_per_user on public.reports (reporter_id, reported_user_id) where reported_user_id is not null;
 
 -- -----------------------------------------------------------------------------
 -- Hilfsfunktionen (SECURITY DEFINER, festes search_path, nicht über die API erreichbar)
@@ -207,6 +212,19 @@ create function private.has_reported_recipe(reporter uuid, recipe uuid) returns 
 language sql stable security definer set search_path = '' as $$
   select reporter is not null and exists (
     select 1 from public.reports r where r.reporter_id = reporter and r.recipe_id = recipe)
+$$;
+
+create function private.has_reported_user(reporter uuid, reported uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select reporter is not null and exists (
+    select 1 from public.reports r where r.reporter_id = reporter and r.reported_user_id = reported)
+$$;
+
+-- Meldungen pro Tag begrenzen (gegen Fluten der Moderations-Warteschlange)
+create function private.reports_last_24h(uid uuid) returns integer
+language sql stable security definer set search_path = '' as $$
+  select count(*)::integer from public.reports r
+  where r.reporter_id = uid and r.created_at > now() - interval '24 hours'
 $$;
 
 create function private.is_banned(uid uuid) returns boolean
@@ -249,11 +267,15 @@ begin
   new.like_count := 0;
   new.hidden_at := null;
   if new.origin_recipe_id is not null then
-    select r.owner_id, r.source_type, r.confirmed_own, r.source_url
+    select r.owner_id, r.source_type, r.confirmed_own, r.source_url, r.hidden_at
       into origin
       from public.recipes r where r.id = new.origin_recipe_id;
     if not found then
       raise exception 'Original-Rezept nicht gefunden' using errcode = '42501';
+    end if;
+    if origin.hidden_at is not null then
+      -- sonst ließe sich eine Moderations-Entscheidung per Kopie umgehen
+      raise exception 'Original-Rezept wurde von der Moderation ausgeblendet' using errcode = '42501';
     end if;
     if origin.owner_id is distinct from new.owner_id or origin.source_type = 'imported' then
       -- Kopie eines fremden (oder importierten) Rezepts: bleibt für immer privat.
@@ -342,6 +364,13 @@ grant execute on all functions in schema private to anon, authenticated, service
 -- Rechte: erst alles entziehen (Supabase vergibt standardmäßig viel), dann gezielt erlauben.
 -- -----------------------------------------------------------------------------
 revoke all on all tables in schema public from anon, authenticated;
+-- Supabase vergibt für NEUE Tabellen/Funktionen in public automatisch alle Rechte.
+-- Das nehmen wir zurück: Jede künftige Migration muss Rechte ausdrücklich vergeben.
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
+alter default privileges in schema public revoke execute on functions from anon, authenticated;
+-- Hinweis: EXECUTE für PUBLIC ist eine globale Voreinstellung (betrifft auch Erweiterungen).
+-- Neue Funktionen in public brauchen daher "revoke all ... from public"; ein Test prüft das.
 
 grant select on public.recipes, public.ingredients, public.steps, public.step_ingredients to anon, authenticated;
 
@@ -377,18 +406,22 @@ alter table public.reports          enable row level security;
 create policy profiles_select on public.profiles for select to authenticated
   using (
     id = (select auth.uid())
-    or (banned_at is null and not private.is_blocked_between((select auth.uid()), id))
+    or (select private.is_admin())
+    or (banned_at is null
+        and not private.is_blocked_between((select auth.uid()), id)
+        and not private.has_reported_user((select auth.uid()), id))
   );
+-- Ohne can_post(): Wer die Nutzungsbedingungen noch nicht akzeptiert hat, muss das hier tun können.
 create policy profiles_update_own on public.profiles for update to authenticated
   using (id = (select auth.uid()))
-  with check (id = (select auth.uid()));
+  with check (id = (select auth.uid()) and not private.is_banned(id));
 
 -- Rezepte lesen
 create policy recipes_select on public.recipes for select to anon, authenticated
   using (
     owner_id = (select auth.uid())
     -- Admins sehen für die Moderation alles außer privaten Rezepten.
-    or (visibility <> 'private' and private.is_admin())
+    or (visibility <> 'private' and (select private.is_admin()))
     or (
       hidden_at is null
       and (
@@ -398,6 +431,7 @@ create policy recipes_select on public.recipes for select to anon, authenticated
       and not private.is_blocked_between((select auth.uid()), owner_id)
       and not private.is_banned(owner_id)
       and not private.has_reported_recipe((select auth.uid()), id)
+      and not private.has_reported_user((select auth.uid()), owner_id)
     )
   );
 
@@ -415,7 +449,8 @@ create policy ingredients_select on public.ingredients for select to anon, authe
   using (exists (select 1 from public.recipes r where r.id = recipe_id));
 create policy ingredients_write on public.ingredients for all to authenticated
   using (exists (select 1 from public.recipes r where r.id = recipe_id and r.owner_id = (select auth.uid())))
-  with check (exists (select 1 from public.recipes r where r.id = recipe_id and r.owner_id = (select auth.uid())));
+  with check (exists (select 1 from public.recipes r where r.id = recipe_id and r.owner_id = (select auth.uid()))
+              and private.can_post());
 
 create policy steps_select on public.steps for select to anon, authenticated
   using (exists (select 1 from public.recipes r where r.id = recipe_id));
@@ -425,13 +460,15 @@ create policy steps_write on public.steps for all to authenticated
     exists (select 1 from public.recipes r where r.id = recipe_id and r.owner_id = (select auth.uid()))
     -- Schrittbild nur aus dem eigenen Speicher-Ordner
     and (image_path is null or split_part(image_path, '/', 1) = (select auth.uid())::text)
+    and private.can_post()
   );
 
 create policy step_ingredients_select on public.step_ingredients for select to anon, authenticated
   using (exists (select 1 from public.recipes r where r.id = recipe_id));
 create policy step_ingredients_write on public.step_ingredients for all to authenticated
   using (exists (select 1 from public.recipes r where r.id = recipe_id and r.owner_id = (select auth.uid())))
-  with check (exists (select 1 from public.recipes r where r.id = recipe_id and r.owner_id = (select auth.uid())));
+  with check (exists (select 1 from public.recipes r where r.id = recipe_id and r.owner_id = (select auth.uid()))
+              and private.can_post());
 
 -- Folgen
 create policy follows_select on public.follows for select to authenticated
@@ -459,7 +496,7 @@ create policy likes_delete on public.likes for delete to authenticated
 create policy saves_select on public.saves for select to authenticated
   using (user_id = (select auth.uid()));
 create policy saves_insert on public.saves for insert to authenticated
-  with check (user_id = (select auth.uid())
+  with check (user_id = (select auth.uid()) and not private.is_banned(user_id)
               and exists (select 1 from public.recipes r where r.id = recipe_id));
 create policy saves_delete on public.saves for delete to authenticated
   using (user_id = (select auth.uid()));
@@ -474,16 +511,19 @@ create policy blocks_delete on public.blocks for delete to authenticated
 
 -- Meldungen: eigene sehen und anlegen; Admins sehen alle (Bearbeitung über Admin-Funktionen in Phase 6)
 create policy reports_select on public.reports for select to authenticated
-  using (reporter_id = (select auth.uid()) or private.is_admin());
+  using (reporter_id = (select auth.uid()) or (select private.is_admin()));
 create policy reports_insert on public.reports for insert to authenticated
   with check (
     reporter_id = (select auth.uid()) and status = 'open'
     and resolved_by is null and resolved_at is null
-    -- nur melden, was man auch sehen darf
+    and private.can_post()
+    and private.reports_last_24h((select auth.uid())) < 20
+    -- nur melden, was man auch sehen darf (Nutzer auch dann, wenn man sie schon blockiert hat)
     and (recipe_id is null or exists (select 1 from public.recipes r where r.id = recipe_id))
     and (reported_user_id is null
          or (reported_user_id <> (select auth.uid())
-             and exists (select 1 from public.profiles p where p.id = reported_user_id)))
+             and (exists (select 1 from public.profiles p where p.id = reported_user_id)
+                  or private.is_blocked_between((select auth.uid()), reported_user_id))))
   );
 
 -- -----------------------------------------------------------------------------

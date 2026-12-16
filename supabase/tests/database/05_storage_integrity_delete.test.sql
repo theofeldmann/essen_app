@@ -1,6 +1,6 @@
 -- Speicher-Regeln, Datenintegrität und Konto löschen.
 begin;
-select plan(18);
+select plan(20);
 select tests.seed_world();
 
 -- Bild des Start-Rezepts liegt im Speicher
@@ -56,14 +56,17 @@ select tests.logout();
 select is((select count(*)::int from storage.objects where name like '1111%'), 1,
   'Fremde können keine Bilder löschen');
 
--- ---------- Tageslimit ----------
-insert into storage.objects (bucket_id, name, owner_id)
-select 'images', '11111111-1111-1111-1111-111111111111/' || g || '.jpg', '11111111-1111-1111-1111-111111111111'
-from generate_series(1, 49) g;
+-- ---------- Tageslimit (gezählt wird jeder Upload, nicht die vorhandenen Dateien) ----------
+-- alice hat oben bereits 1 Bild hochgeladen; 48 weitere Einträge -> 49
+insert into private.upload_log (user_id) select '11111111-1111-1111-1111-111111111111' from generate_series(1, 48);
 select tests.login_as('11111111-1111-1111-1111-111111111111');
-select throws_ok($$ insert into storage.objects (bucket_id, name)
-                    values ('images', '11111111-1111-1111-1111-111111111111/zuviel.jpg') $$,
+select lives_ok($$ insert into storage.objects (bucket_id, name) values ('images', '11111111-1111-1111-1111-111111111111/nr50.jpg') $$,
+  'der 50. Upload am Tag klappt');
+select throws_ok($$ insert into storage.objects (bucket_id, name) values ('images', '11111111-1111-1111-1111-111111111111/zuviel.jpg') $$,
   '42501', null, 'höchstens 50 Uploads pro Tag');
+delete from storage.objects where name like '11111111-1111-1111-1111-111111111111/%';
+select throws_ok($$ insert into storage.objects (bucket_id, name) values ('images', '11111111-1111-1111-1111-111111111111/neu.jpg') $$,
+  '42501', null, 'Löschen und neu Hochladen umgeht das Tageslimit nicht');
 
 -- ---------- Integrität ----------
 select throws_ok($$ insert into public.step_ingredients (recipe_id, step_id, ingredient_id)

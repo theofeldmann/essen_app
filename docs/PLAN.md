@@ -90,7 +90,7 @@ Zu jedem Punkt: **Was ist es**, **warum würde es dich erwischen**, und **welche
 - Jede Richtung kommt als klickbare HTML-Vorschau (privates Artifact) in iPhone-Größe, in Hell und Dunkel. Es werden nur Elemente verwendet, die es auch nativ gibt (Systemschrift, SF Symbols, iOS-Blätter und -Listen), damit die Übersetzung in die App 1:1 klappt.
 - Ergebnis: `DESIGN.md` mit Farben, Schriftgrößen, Abständen, Radien, Haptik und Animationen (mit `design-superpowers:ds-make`).
 
-### Phase 2 – Fundament ✅ lokal fertig (App-Gerüst, Design-Tokens, Migrationen + 95 pgTAP-Tests grün) – wartet auf den Stopp „Supabase-Projekt anlegen“
+### Phase 2 – Fundament ✅ lokal fertig (App-Gerüst, Design-Tokens, Migrationen + 139 pgTAP-Tests grün, Review-Befunde eingearbeitet) – wartet auf den Stopp „Supabase-Projekt anlegen“
 - Expo-Projekt (aktuelles SDK) mit expo-router, TypeScript strict, ESLint und Jest.
 - **Datenmodell** (Supabase-Migrationen):
   - `profiles` (mit `is_admin`, Zeitpunkt der Zustimmung zu den Nutzungsbedingungen)
@@ -102,7 +102,7 @@ Zu jedem Punkt: **Was ist es**, **warum würde es dich erwischen**, und **welche
   - `ai` ⇒ `private`, solange `confirmed_own` nicht gesetzt ist
   - `public` ist nur für `seed` erlaubt
   - Ein Trigger macht `source_type` unveränderlich, Kopien erben ihn
-- RLS-Regeln plus pgTAP-Tests für jede Tabelle. Speicher-Bucket mit Regeln pro Nutzer-Ordner. Start-Rezepte gehören einem System-Profil.
+- RLS-Regeln plus pgTAP-Tests für jede Tabelle. Speicher-Bucket mit Regeln pro Nutzer-Ordner. Start-Rezepte haben keinen Besitzer (`owner_id` leer) und werden serverseitig mit `service_role` eingespielt.
 - ⛔ STOPP vor dem Anlegen des Supabase-Projekts (Organisation, Region, Kosten bestätigen).
 
 ### Phase 3 – Kochmodus (das Herz), offline und ohne Login
@@ -120,8 +120,8 @@ Zu jedem Punkt: **Was ist es**, **warum würde es dich erwischen**, und **welche
 - Offline-Cache mit TanStack Query plus Persistenz für gespeicherte und eigene Rezepte.
 
 ### Phase 5 – Import und KI ⛔ STOPP vorher: KI-Kosten, AVV
-- Edge Function `import-url`: liest das schema.org-`Recipe`-Format (JSON-LD) aus, mit SSRF-Schutz (#8), ohne fremde Fotos. Das Ergebnis ist ein privater Entwurf.
-- Edge Function `ai-parse`: Claude (kleines, günstiges Modell, Auswahl mit dem `claude-api`-Skill) mit strukturierter Ausgabe, Tageslimit und Datenschutzhinweis vor der ersten Nutzung. Das Ergebnis ist ein Entwurf zum Bestätigen.
+- Edge Function `import-url`: liest das schema.org-`Recipe`-Format (JSON-LD) aus, mit SSRF-Schutz (#8), ohne fremde Fotos. Das Ergebnis ist ein privater Entwurf, den die Function selbst mit `service_role` als `imported` speichert. So kann die App ihn nicht umetikettieren.
+- Edge Function `ai-parse`: Claude (kleines, günstiges Modell, Auswahl mit dem `claude-api`-Skill) mit strukturierter Ausgabe, Tageslimit und Datenschutzhinweis vor der ersten Nutzung. Das Ergebnis ist ein Entwurf zum Bestätigen, gespeichert von der Function als `ai`.
 
 ### Phase 6 – Social v1
 - Profil, Folgen, Feed (`followers`), Entdecken-Tab (`public`/Start-Rezepte), Likes, Speichern.
