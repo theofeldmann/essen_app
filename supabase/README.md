@@ -14,9 +14,13 @@ npm run test:db
 
 Startet ein frisches, temporäres Postgres, spielt Nachbildung und Migrationen ein und führt alle Tests mit `pg_prove` aus. Voraussetzung: Postgres 15+ mit pgTAP (`apt-get install postgresql-16-pgtap`).
 
-Die Nachbildung bildet auch den Upload-Ablauf des echten Speicher-Servers nach: erst eine Probe mit den Rechten des Nutzers, die zurückgerollt wird, dann das Schreiben mit Admin-Rechten (`tests.storage_upload`).
+Die Nachbildung bildet auch die Upload-Abläufe des echten Speicher-Servers nach:
+- `tests.storage_upload`: erst eine Probe mit den Rechten des Nutzers, die zurückgerollt wird, dann dasselbe Schreiben mit Admin-Rechten. Überschreiben läuft als `INSERT … ON CONFLICT DO UPDATE`.
+- `tests.storage_signed_url` und `tests.storage_signed_upload`: signierter Link, also nur die Probe beim Anfordern und das Schreiben später ohne Regelprüfung.
 
-Sobald das Supabase-Projekt existiert, kommt ein zweiter Testlauf gegen die echte lokale Supabase-Umgebung (`supabase start`). Dazu gehören echte Uploads über den Speicher-Server, die das Tageslimit prüfen. Die Hilfen aus `tests/local/` werden dafür in eine Variante ohne `create role` überführt.
+Zum Schluss startet das Skript zwei echte Datenbank-Sitzungen gleichzeitig. Damit prüft es, dass parallele Uploads und Meldungen die Limits nicht überlisten.
+
+Sobald das Supabase-Projekt existiert, kommt ein zweiter Testlauf gegen die echte lokale Supabase-Umgebung (`supabase start`). Dazu gehören echte Uploads über den Speicher-Server, auch über signierte Links, die das Tageslimit prüfen. Dabei wird auch bestätigt, dass die Migration den Trigger auf `storage.objects` anlegen darf. Die Hilfen aus `tests/local/` werden dafür in eine Variante ohne `create role` überführt.
 
 ## Wichtigste Regeln
 
@@ -33,7 +37,7 @@ Sobald das Supabase-Projekt existiert, kommt ein zweiter Testlauf gegen die echt
 - Admins sehen für die Moderation alle Profile und alle nicht privaten Inhalte, auch gemeldete, ausgeblendete und gesperrte, aber nie private Rezepte.
 - **Melden:** Jedes Ziel nur einmal, höchstens 20 Meldungen pro Tag. Gemeldete Rezepte und Nutzer verschwinden sofort für den Meldenden. Bereits blockierte Nutzer lassen sich trotzdem melden.
 - **Ausgeblendete Rezepte** (`hidden_at`, setzt nur die Moderation) lassen sich nicht per Kopie wieder veröffentlichen.
-- **Upload-Limit:** Höchstens 50 neue oder überschriebene Dateien in 24 Stunden und höchstens 500 Dateien pro Nutzer. Die Prüfung darf nur lesen, weil der Supabase-Speicher-Server die Regeln mit einem Probe-Insert prüft, den er zurückrollt. Wer löscht und neu hochlädt, kann mehr als 50 Uploads am Tag machen, belegt aber nie mehr als 500 × 5 MB Speicher.
+- **Upload-Limit:** Höchstens 50 Uploads (neu, überschrieben oder verschoben) in 24 Stunden und höchstens 500 Dateien pro Nutzer. Der Supabase-Speicher-Server prüft die RLS-Regeln nur mit einem Probe-Insert, den er zurückrollt. Bei signierten Upload-Links prüft er beim späteren Hochladen gar nicht mehr. Deshalb zählt ein Trigger auf `storage.objects` beim **tatsächlichen Schreiben**, unter einer Sperre pro Nutzer, in `private.upload_log`. So greifen beide Grenzen auf jedem Weg: normal, Überschreiben, signierter Link, Löschen und neu Hochladen, gleichzeitige Uploads.
 - **Melden:** Zeitpunkt und Status setzt der Server. Das Tageslimit wird unter einer Sperre geprüft, damit gleichzeitige Meldungen es nicht überlisten.
 
 ## Bekannte Grenzen

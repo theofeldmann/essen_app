@@ -1,6 +1,6 @@
 -- Speicher-Regeln, Datenintegrität und Konto löschen.
 begin;
-select plan(22);
+select plan(25);
 select tests.seed_world();
 
 -- Bild des Start-Rezepts liegt im Speicher
@@ -53,25 +53,35 @@ select is((select count(*)::int from storage.objects where name like '1111%'), 1
   'Fremde können keine Bilder löschen');
 
 -- ---------- Upload-Grenzen (über den nachgebildeten Speicher-Server) ----------
--- alice hat oben bereits 1 Bild (cover.jpg); 48 weitere heutige Dateien -> 49
+-- alice hat oben 1 Bild hochgeladen; 48 weitere Uploads über den Server -> 49 heute
 select tests.logout();
-insert into storage.objects (bucket_id, name, owner_id)
-select 'images', '11111111-1111-1111-1111-111111111111/' || g || '.jpg', '11111111-1111-1111-1111-111111111111' from generate_series(1, 48) g;
+insert into storage.objects (bucket_id, name, owner_id, version)
+select 'images', '11111111-1111-1111-1111-111111111111/' || g || '.jpg', '11111111-1111-1111-1111-111111111111', 'v1' from generate_series(1, 48) g;
 select tests.login_as('11111111-1111-1111-1111-111111111111');
 select lives_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/nr50.jpg') $$, 'der 50. Upload am Tag klappt');
 select throws_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/zuviel.jpg') $$,
   '42501', null, 'höchstens 50 Uploads pro Tag');
-select throws_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/1.jpg') $$,
+select throws_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/1.jpg', true) $$,
   '42501', null, 'auch Überschreiben zählt zum Tageslimit');
+select throws_ok($$ select tests.storage_signed_upload('11111111-1111-1111-1111-111111111111/signiert.jpg', '11111111-1111-1111-1111-111111111111') $$,
+  '42501', null, 'signierte Upload-Links umgehen das Tageslimit nicht');
+delete from storage.objects where name = '11111111-1111-1111-1111-111111111111/2.jpg';
+select throws_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/2.jpg') $$,
+  '42501', null, 'Löschen und neu Hochladen umgeht das Tageslimit nicht');
+
+-- einen Tag später
 select tests.logout();
-update storage.objects set created_at = now() - interval '2 days', updated_at = now() - interval '2 days'
-where owner_id = '11111111-1111-1111-1111-111111111111';
+update private.upload_log set created_at = now() - interval '2 days' where owner_id = '11111111-1111-1111-1111-111111111111';
 select tests.login_as('11111111-1111-1111-1111-111111111111');
 select lives_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/morgen.jpg') $$, 'nach 24 Stunden geht es wieder');
+select lives_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/morgen.jpg', true) $$, 'erlaubtes Überschreiben klappt');
+
+-- Gesamtgrenze: alice hat jetzt 50 Dateien; 450 alte dazu (ohne Trigger eingespielt) -> 500
 select tests.logout();
-insert into storage.objects (bucket_id, name, created_at, updated_at, owner_id)
-select 'images', '11111111-1111-1111-1111-111111111111/alt' || g || '.jpg', now() - interval '3 days', now() - interval '3 days', '11111111-1111-1111-1111-111111111111'
-from generate_series(1, 449) g;
+set local session_replication_role = replica;
+insert into storage.objects (bucket_id, name, owner_id, created_at)
+select 'images', '11111111-1111-1111-1111-111111111111/alt' || g || '.jpg', '11111111-1111-1111-1111-111111111111', now() - interval '3 days' from generate_series(1, 450) g;
+set local session_replication_role = origin;
 select tests.login_as('11111111-1111-1111-1111-111111111111');
 select throws_ok($$ select tests.storage_upload('11111111-1111-1111-1111-111111111111/zuviele.jpg') $$,
   '42501', null, 'höchstens 500 Dateien pro Nutzer insgesamt');

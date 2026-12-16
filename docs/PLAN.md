@@ -90,7 +90,7 @@ Zu jedem Punkt: **Was ist es**, **warum würde es dich erwischen**, und **welche
 - Jede Richtung kommt als klickbare HTML-Vorschau (privates Artifact) in iPhone-Größe, in Hell und Dunkel. Es werden nur Elemente verwendet, die es auch nativ gibt (Systemschrift, SF Symbols, iOS-Blätter und -Listen), damit die Übersetzung in die App 1:1 klappt.
 - Ergebnis: `DESIGN.md` mit Farben, Schriftgrößen, Abständen, Radien, Haptik und Animationen (mit `design-superpowers:ds-make`).
 
-### Phase 2 – Fundament ✅ lokal fertig (App-Gerüst, Design-Tokens, Migrationen + 154 pgTAP-Tests grün, Befunde aus zwei Reviews eingearbeitet) – wartet auf den Stopp „Supabase-Projekt anlegen“
+### Phase 2 – Fundament ✅ lokal fertig (App-Gerüst, Design-Tokens, Migrationen + 157 pgTAP-Tests + Parallel-Probe grün, Befunde aus drei Reviews eingearbeitet) – wartet auf den Stopp „Supabase-Projekt anlegen“
 - Expo-Projekt (aktuelles SDK) mit expo-router, TypeScript strict, ESLint und Jest.
 - **Datenmodell** (Supabase-Migrationen):
   - `profiles` (mit `is_admin`, Zeitpunkt der Zustimmung zu den Nutzungsbedingungen)

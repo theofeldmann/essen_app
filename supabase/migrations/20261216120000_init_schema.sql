@@ -370,8 +370,9 @@ begin
   new.status := 'open';
   new.resolved_by := null;
   new.resolved_at := null;
-  if current_user = 'authenticated' then
-    perform private.check_report_quota(new.reporter_id);
+  -- Ausgenommen sind nur ausdrücklich vertrauenswürdige Server-Rollen; jede andere Rolle wird begrenzt.
+  if current_user not in ('postgres', 'service_role', 'supabase_admin') then
+    perform private.check_report_quota((select auth.uid()));
   end if;
   return new;
 end $$;

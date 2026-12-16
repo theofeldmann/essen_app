@@ -84,22 +84,61 @@ begin
     ('33333333-3333-3333-3333-333333333333', '44444444-4444-4444-4444-444444444444');
 end $$;
 
--- Bildet den Upload des echten Supabase-Speicher-Servers nach:
--- 1) Probe-Insert mit den Rechten des Nutzers (prüft die RLS-Regeln) – wird IMMER zurückgerollt
--- 2) der eigentliche Datensatz wird mit Admin-Rechten geschrieben (owner_id = Nutzer)
-create function tests.storage_upload(p_name text) returns void language plpgsql as $$
-declare
-  uid  text := auth.uid()::text;
-  prev text := current_setting('role');
+-- Bildet die Uploads des echten Supabase-Speicher-Servers nach.
+-- Normaler Upload: 1) Probe mit den Rechten des Nutzers (prüft die RLS-Regeln), IMMER zurückgerollt;
+-- 2) derselbe Schreibvorgang mit erhöhten Rechten. Überschreiben läuft als INSERT … ON CONFLICT DO UPDATE.
+create function tests._storage_write(p_name text, p_owner text, p_upsert boolean) returns void
+language plpgsql as $$
+begin
+  if p_upsert then
+    insert into storage.objects (bucket_id, name, owner_id, version)
+    values ('images', p_name, p_owner, gen_random_uuid()::text)
+    on conflict (bucket_id, name) do update
+      set version = excluded.version, owner_id = excluded.owner_id;
+  else
+    insert into storage.objects (bucket_id, name, owner_id, version)
+    values ('images', p_name, p_owner, gen_random_uuid()::text);
+  end if;
+end $$;
+
+create function tests._storage_probe(p_name text, p_upsert boolean) returns void
+language plpgsql as $$
 begin
   begin
-    insert into storage.objects (bucket_id, name) values ('images', p_name);
+    perform tests._storage_write(p_name, auth.uid()::text, p_upsert);
     raise exception 'probe' using errcode = 'TSTRB';
   exception when sqlstate 'TSTRB' then
     null;  -- Probe bestanden, zurückgerollt
   end;
+end $$;
+
+create function tests._storage_as_admin(p_name text, p_owner text, p_upsert boolean) returns void
+language plpgsql as $$
+declare
+  prev text := current_setting('role');
+begin
   perform set_config('role', 'none', true);
-  insert into storage.objects (bucket_id, name, owner_id) values ('images', p_name, uid)
-  on conflict (bucket_id, name) do update set updated_at = now();
+  perform tests._storage_write(p_name, p_owner, p_upsert);
   perform set_config('role', prev, true);
+end $$;
+
+create function tests.storage_upload(p_name text, p_upsert boolean default false) returns void
+language plpgsql as $$
+begin
+  perform tests._storage_probe(p_name, p_upsert);
+  perform tests._storage_as_admin(p_name, auth.uid()::text, p_upsert);
+end $$;
+
+-- Signierter Upload-Link: Beim Anfordern nur die Probe; das spätere Hochladen schreibt
+-- mit erhöhten Rechten, OHNE die RLS-Regeln noch einmal zu prüfen.
+create function tests.storage_signed_url(p_name text) returns void
+language plpgsql as $$
+begin
+  perform tests._storage_probe(p_name, false);
+end $$;
+
+create function tests.storage_signed_upload(p_name text, p_owner uuid) returns void
+language plpgsql as $$
+begin
+  perform tests._storage_as_admin(p_name, p_owner::text, false);
 end $$;

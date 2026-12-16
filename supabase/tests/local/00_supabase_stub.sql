@@ -52,11 +52,22 @@ create table storage.objects (
   id         uuid primary key default gen_random_uuid(),
   bucket_id  text references storage.buckets (id),
   name       text not null,
-  owner_id   text default (auth.uid())::text,
-  created_at timestamptz not null default now(),
+  owner_id   text,                       -- setzt der Speicher-Server selbst (kein Default)
+  version    text,                       -- neu bei jedem Upload
+  metadata   jsonb,
+  created_at timestamptz default now(),
   updated_at timestamptz default now(),
   unique (bucket_id, name)
 );
+
+-- wie im echten Schema: updated_at bei jeder Änderung
+create function storage.update_updated_at_column() returns trigger language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+create trigger update_objects_updated_at before update on storage.objects
+  for each row execute function storage.update_updated_at_column();
 alter table storage.objects enable row level security;
 grant all on storage.objects to anon, authenticated, service_role;
 grant select on storage.buckets to anon, authenticated, service_role;
@@ -68,7 +79,8 @@ $$;
 
 create function storage.extension(name text) returns text
 language sql immutable as $$
-  select reverse(split_part(reverse(name), '.', 1))
+  -- wie im echten Schema: nur der Dateiname zählt, nicht der Pfad
+  select reverse(split_part(reverse((string_to_array(name, '/'))[array_length(string_to_array(name, '/'), 1)]), '.', 1))
 $$;
 
 grant execute on all functions in schema storage to anon, authenticated, service_role;
