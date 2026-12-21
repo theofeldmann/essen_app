@@ -8,24 +8,17 @@ const tint =
     ? DynamicColorIOS({ light: palette.light.accent, dark: palette.dark.accent })
     : palette.light.accent;
 
+/** Native Tab-Leiste (iPhone/Android). Im Web gilt _layout.web.tsx. */
 export default function TabLayout() {
   return (
     <NativeTabs tintColor={tint}>
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Entdecken</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="feed">
-        <NativeTabs.Trigger.Label>Feed</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
+        <NativeTabs.Trigger.Label>Rezepte</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'book', selected: 'book.fill' }} md="menu_book" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="meine">
         <NativeTabs.Trigger.Label>Meine</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: 'bookmark', selected: 'bookmark.fill' }} md="bookmark" />
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="profil">
-        <NativeTabs.Trigger.Label>Profil</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="person.crop.circle" md="account_circle" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

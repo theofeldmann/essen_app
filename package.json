@@ -49,7 +49,8 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:db": "bash scripts/test-db.sh",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "build:web": "expo export -p web && node scripts/build-web.mjs"
   },
   "private": true,
   "jest": {

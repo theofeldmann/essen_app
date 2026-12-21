@@ -1,0 +1,16 @@
+{
+  "name": "Schritt – Kochen Schritt für Schritt",
+  "short_name": "Schritt",
+  "lang": "de",
+  "start_url": "/essen_app/",
+  "scope": "/essen_app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#C2410C",
+  "icons": [
+    { "src": "/essen_app/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/essen_app/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/essen_app/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

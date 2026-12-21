@@ -52,3 +52,13 @@ describe('Rezept-Speicher', () => {
     expect(readJson('x', 7)).toBe(7);
   });
 });
+
+describe('eingebaute Rezepte anpassen', () => {
+  it('eigene Fassung ersetzt das eingebaute Rezept, Löschen stellt es wieder her', () => {
+    saveOwnRecipe({ ...structuredClone(zimtschnecken), title: 'Omas Zimtschnecken', source: 'own' });
+    expect(getAllRecipes().filter((r) => r.id === 'zimtschnecken')).toHaveLength(1);
+    expect(getRecipe('zimtschnecken')?.title).toBe('Omas Zimtschnecken');
+    deleteOwnRecipe('zimtschnecken');
+    expect(getRecipe('zimtschnecken')?.title).toBe('Zimtschnecken');
+  });
+});

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 
 import { builtinRecipes } from '@/data/recipes';
 import type { Recipe } from '@/lib/recipe-types';
@@ -31,8 +31,18 @@ export function getOwnRecipes(): Recipe[] {
   return own();
 }
 
+/** Eigene zuerst; eigene Fassungen ersetzen eingebaute mit gleicher ID. */
+function combine(ownList: Recipe[]): Recipe[] {
+  const ids = new Set(ownList.map((r) => r.id));
+  return [...ownList, ...builtinRecipes.filter((r) => !ids.has(r.id))];
+}
+
 export function getAllRecipes(): Recipe[] {
-  return [...own(), ...builtinRecipes];
+  return combine(own());
+}
+
+export function isBuiltinId(id: string): boolean {
+  return builtinRecipes.some((r) => r.id === id);
 }
 
 export function getRecipe(id: string): Recipe | undefined {
@@ -70,4 +80,9 @@ export function useRecipe(id: string | undefined): Recipe | undefined {
 
 export function newId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function useAllRecipes(): Recipe[] {
+  const ownList = useOwnRecipes();
+  return useMemo(() => combine(ownList), [ownList]);
 }
