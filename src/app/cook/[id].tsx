@@ -47,6 +47,17 @@ export default function CookRoute() {
   return <CookScreen key={recipe.id} recipe={recipe} />;
 }
 
+/** Erster Finger: native liefert pageX direkt, im Web ist nativeEvent ein DOM-TouchEvent. */
+function touchPoint(e: GestureResponderEvent): { pageX: number; pageY: number } | null {
+  const n = e.nativeEvent as unknown as {
+    pageX?: number;
+    pageY?: number;
+    touches?: ArrayLike<{ pageX: number; pageY: number }>;
+  };
+  const t = n.touches && n.touches.length > 0 ? n.touches[0] : n;
+  return Number.isFinite(t.pageX) && Number.isFinite(t.pageY) ? { pageX: t.pageX!, pageY: t.pageY! } : null;
+}
+
 function backToRecipe(recipeId: string) {
   if (router.canGoBack()) router.back();
   else router.replace({ pathname: '/recipe/[id]', params: { id: recipeId } });
@@ -221,21 +232,30 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [goNext, goPrev, done, recipe.id]);
 
-  // Wischen links/rechts: Start merken, beim Loslassen auswerten
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  // Wischen links/rechts: Start und letzte Position merken, beim Loslassen auswerten
+  // (beim Loslassen liefert react-native-web keine Position mehr)
+  const touch = useRef<{ x0: number; y0: number; x: number; y: number } | null>(null);
   const swipeHandlers = {
     onTouchStart: (e: GestureResponderEvent) => {
-      touchStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+      const p = touchPoint(e);
+      touch.current = p ? { x0: p.pageX, y0: p.pageY, x: p.pageX, y: p.pageY } : null;
     },
-    onTouchEnd: (e: GestureResponderEvent) => {
-      const start = touchStart.current;
-      touchStart.current = null;
-      if (!start) return;
-      const dx = e.nativeEvent.pageX - start.x;
-      const dy = e.nativeEvent.pageY - start.y;
-      if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    onTouchMove: (e: GestureResponderEvent) => {
+      const p = touchPoint(e);
+      if (touch.current && p) touch.current = { ...touch.current, x: p.pageX, y: p.pageY };
+    },
+    onTouchEnd: () => {
+      const t = touch.current;
+      touch.current = null;
+      if (!t) return;
+      const dx = t.x - t.x0;
+      const dy = t.y - t.y0;
+      if (!(Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.5)) return;
       if (dx < 0) goNext();
       else goPrev();
+    },
+    onTouchCancel: () => {
+      touch.current = null;
     },
   };
 

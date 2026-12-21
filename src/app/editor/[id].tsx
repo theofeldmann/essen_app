@@ -52,9 +52,10 @@ function Editor({ initial, isNew }: { initial: Draft; isNew: boolean }) {
   const setStep = (idx: number, patch: Partial<DraftStep>) =>
     setDraft((d) => ({ ...d, steps: d.steps.map((x, i) => (i === idx ? { ...x, ...patch } : x)) }));
 
-  const leave = (to?: string) => {
-    if (to) router.replace({ pathname: '/recipe/[id]', params: { id: to } });
-    else if (router.canGoBack()) router.back();
+  /** Nach dem Sichern: neues Rezept öffnen; beim Bearbeiten zurück zur (aktualisierten) Rezeptseite. */
+  const leave = (savedId?: string) => {
+    if (router.canGoBack() && !(savedId && isNew)) router.back();
+    else if (savedId) router.replace({ pathname: '/recipe/[id]', params: { id: savedId } });
     else router.replace('/meine');
   };
 

@@ -29,7 +29,8 @@ const hash = createHash('sha256');
 for (const f of files) hash.update(f).update(readFileSync(join(DIST, f)));
 const version = hash.digest('hex').slice(0, 12);
 
-const precache = [BASE, ...files.filter((f) => f !== 'index.html').map((f) => BASE + encodeURI(f))];
+// Pfade nicht kodieren: der Browser fordert z. B. "[id]-….js" mit eckigen Klammern an
+const precache = [BASE, ...files.filter((f) => f !== 'index.html').map((f) => BASE + f)];
 
 const sw = `// Automatisch erzeugt von scripts/build-web.mjs
 const CACHE = 'schritt-${version}';
