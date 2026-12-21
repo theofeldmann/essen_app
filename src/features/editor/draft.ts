@@ -98,8 +98,13 @@ export function recipeToDraft(r: Recipe): Draft {
 /** Wandelt den Entwurf in ein Rezept. Leere Zutatenzeilen werden übersprungen. */
 export function draftToRecipe(d: Draft): { recipe: Recipe; issues: ValidationIssue[] } {
   const issues: ValidationIssue[] = [];
-  const kept = d.ingredients.filter((i) => i.name.trim() || i.amountText.trim() || i.unit.trim());
-  const ingredients: Ingredient[] = kept.map((i, idx) => {
+  // Leere Zeilen fallen weg; Fehler sollen aber auf die Karte im Editor zeigen (Entwurfs-Index)
+  const keptIdx = d.ingredients
+    .map((i, idx) => (i.name.trim() || i.amountText.trim() || i.unit.trim() ? idx : -1))
+    .filter((idx) => idx >= 0);
+  const kept = keptIdx.map((idx) => d.ingredients[idx]);
+  const ingredients: Ingredient[] = kept.map((i, k) => {
+    const idx = keptIdx[k];
     const amount = parseAmount(i.amountText);
     if (amount !== null && Number.isNaN(amount)) {
       issues.push({ field: `ingredients.${idx}.amount`, message: `Zutat ${idx + 1}: Menge „${i.amountText}“ verstehe ich nicht (z. B. 250, 0,5 oder 1/2).` });
@@ -152,7 +157,16 @@ export function draftToRecipe(d: Draft): { recipe: Recipe; issues: ValidationIss
   if (d.category.trim()) recipe.category = d.category.trim();
   if (minutes !== undefined && Number.isFinite(minutes) && minutes > 0) recipe.totalMinutes = Math.round(minutes);
 
-  return { recipe, issues: [...issues, ...validateRecipe(recipe)] };
+  const toDraftIndex = (issue: ValidationIssue): ValidationIssue => {
+    const m = issue.field.match(/^ingredients\.(\d+)\.(.+)$/);
+    if (!m) return issue;
+    const idx = keptIdx[Number(m[1])];
+    return {
+      field: `ingredients.${idx}.${m[2]}`,
+      message: issue.message.replace(/^Zutat \d+/, `Zutat ${idx + 1}`),
+    };
+  };
+  return { recipe, issues: [...issues, ...validateRecipe(recipe).map(toDraftIndex)] };
 }
 
 export function moveItem<T>(list: T[], from: number, to: number): T[] {

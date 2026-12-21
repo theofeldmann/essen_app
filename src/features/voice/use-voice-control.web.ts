@@ -87,15 +87,22 @@ export function useVoiceControl({
         if (cmd) onCommandRef.current(cmd, speakRef.current);
       }
     };
+    let retryDelay = 250;
     rec.onerror = (e) => {
       if (e.error === 'no-speech' || e.error === 'aborted') return;
+      // ohne Netz nicht im Viertelsekundentakt neu versuchen
+      if (e.error === 'network') retryDelay = 5000;
       setErrorFor({ rec, text: ERRORS[e.error] ?? null });
       if (ERRORS[e.error]) fatalRef.current = e.error !== 'network';
     };
+    rec.onresult = ((orig) => (e: RecognitionResultEvent) => {
+      retryDelay = 250;
+      orig?.(e);
+    })(rec.onresult);
     rec.onend = () => {
       setListening(false);
       // Browser beenden die Erkennung nach Stille: neu starten, solange aktiv
-      if (recRef.current === rec) setTimeout(startRecognition, 250);
+      if (recRef.current === rec) setTimeout(startRecognition, retryDelay);
     };
     recRef.current = rec;
     const startTimer = setTimeout(() => {

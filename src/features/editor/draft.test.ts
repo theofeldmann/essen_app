@@ -46,6 +46,21 @@ describe('Editor-Entwurf', () => {
     expect(fields).toEqual(['ingredients.0.amount', 'steps.0.timer']);
   });
 
+  it('ordnet Fehler der richtigen Karte zu, auch hinter leeren Zeilen', () => {
+    const d = emptyDraft();
+    d.title = 'Test';
+    d.steps[0].body = 'x';
+    d.ingredients = [
+      { ...d.ingredients[0] }, // leer
+      { ...d.ingredients[0], id: 'b', name: 'Mehl', amountText: 'abc' },
+      { ...d.ingredients[0], id: 'c', name: '', amountText: '5' },
+    ];
+    const issues = draftToRecipe(d).issues;
+    expect(issues.map((i) => i.field)).toEqual(['ingredients.1.amount', 'ingredients.2.name']);
+    expect(issues[0].message).toMatch(/^Zutat 2:/);
+    expect(issues[1].message).toMatch(/^Zutat 3/);
+  });
+
   it('verschiebt Einträge', () => {
     expect(moveItem([1, 2, 3], 0, 1)).toEqual([2, 1, 3]);
     expect(moveItem([1, 2, 3], 2, 3)).toEqual([1, 2, 3]);

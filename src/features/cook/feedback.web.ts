@@ -23,6 +23,15 @@ export function primeAlarm(): void {
   if (c && c.state === 'suspended') c.resume().catch(() => {});
 }
 
+/**
+ * Browser geben Ton erst nach einem Antippen frei (z. B. nach dem Neuladen).
+ * true = der Timer-Ton würde gerade stumm bleiben.
+ */
+export function alarmNeedsGesture(): boolean {
+  const c = getCtx();
+  return !!c && c.state !== 'running';
+}
+
 function vibrate(pattern: number | number[]): void {
   try {
     (navigator as Navigator & { vibrate?: (p: number | number[]) => boolean }).vibrate?.(pattern);

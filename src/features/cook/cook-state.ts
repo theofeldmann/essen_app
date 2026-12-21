@@ -7,6 +7,8 @@ export type CookProgress = {
   servings: number;
   /** Endzeiten laufender Timer (ms seit 1970), je Schritt-ID */
   timers: Record<string, number>;
+  /** Timer (Schritt-IDs), deren Alarm schon kam – damit Neuladen nicht erneut klingelt */
+  alarmed?: string[];
   updatedAt: number;
 };
 
@@ -23,12 +25,23 @@ export function loadProgress(recipe: Recipe, now = Date.now()): CookProgress | n
     stepIndex: clampIndex(p.stepIndex, recipe.steps.length),
     servings: p.servings > 0 ? p.servings : recipe.servings,
     timers: p.timers ?? {},
+    alarmed: Array.isArray(p.alarmed) ? p.alarmed : [],
     updatedAt: p.updatedAt,
   };
 }
 
 export function saveProgress(recipeId: string, progress: Omit<CookProgress, 'updatedAt'>, now = Date.now()) {
   writeJson(key(recipeId), { ...progress, updatedAt: now });
+}
+
+/** Wurde schon gekocht (Schritt > 1 oder ein Timer gestellt)? Dann „Weiterkochen“ statt neu starten. */
+export function hasStarted(p: CookProgress | null): boolean {
+  return !!p && (p.stepIndex > 0 || Object.keys(p.timers).length > 0);
+}
+
+/** Beschriftung einer Timer-Dauer: „10 Min“, aber „2:30 Min“ bei krummen Minuten. */
+export function formatTimerLabel(seconds: number): string {
+  return seconds % 60 === 0 ? formatDuration(seconds) : `${formatClock(seconds)} Min`;
 }
 
 export function clearProgress(recipeId: string): void {

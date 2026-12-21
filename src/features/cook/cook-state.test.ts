@@ -6,6 +6,8 @@ import {
   clearProgress,
   formatClock,
   formatDuration,
+  formatTimerLabel,
+  hasStarted,
   isLastStep,
   loadProgress,
   nextIndex,
@@ -51,7 +53,7 @@ describe('Fortschritt speichern', () => {
   it('stellt Schritt, Portionen und Timer nach dem Neuladen wieder her', () => {
     saveProgress('zimtschnecken', { stepIndex: 3, servings: 6, timers: { s4: now + 60_000 } }, now);
     const p = loadProgress(zimtschnecken, now + 1000);
-    expect(p).toEqual({ stepIndex: 3, servings: 6, timers: { s4: now + 60_000 }, updatedAt: now });
+    expect(p).toEqual({ stepIndex: 3, servings: 6, timers: { s4: now + 60_000 }, alarmed: [], updatedAt: now });
   });
 
   it('klemmt einen zu großen Index (Rezept wurde gekürzt)', () => {
@@ -70,6 +72,20 @@ describe('Fortschritt speichern', () => {
     expect(loadProgress(zimtschnecken, now)?.servings).toBe(12);
     clearProgress('zimtschnecken');
     expect(loadProgress(zimtschnecken, now)).toBeNull();
+  });
+});
+
+describe('Weiterkochen', () => {
+  it('gilt als angefangen bei Schritt > 1 oder gestelltem Timer', () => {
+    expect(hasStarted(null)).toBe(false);
+    expect(hasStarted({ stepIndex: 0, servings: 12, timers: {}, updatedAt: 0 })).toBe(false);
+    expect(hasStarted({ stepIndex: 0, servings: 12, timers: { s1: 5 }, updatedAt: 0 })).toBe(true);
+    expect(hasStarted({ stepIndex: 2, servings: 12, timers: {}, updatedAt: 0 })).toBe(true);
+  });
+
+  it('merkt sich gemeldete Timer über das Neuladen', () => {
+    saveProgress('zimtschnecken', { stepIndex: 0, servings: 12, timers: { s1: 1 }, alarmed: ['s1'] }, 1000);
+    expect(loadProgress(zimtschnecken, 2000)?.alarmed).toEqual(['s1']);
   });
 });
 
@@ -93,5 +109,7 @@ describe('Timer', () => {
     expect(formatDuration(600)).toBe('10 Min');
     expect(formatDuration(3600)).toBe('1 h');
     expect(formatDuration(6600)).toBe('1 h 50 Min');
+    expect(formatTimerLabel(600)).toBe('10 Min');
+    expect(formatTimerLabel(150)).toBe('2:30 Min');
   });
 });

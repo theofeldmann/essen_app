@@ -1,9 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Chip, Field } from '@/components/form';
+import { Chip, Field, Toggle } from '@/components/form';
 import { Illustration, ILLUSTRATION_KEYS, ILLUSTRATION_LABELS } from '@/components/illustration';
 import { NotFound } from '@/components/not-found';
 import { Button, Centered, IconButton, SectionHeader } from '@/components/ui';
@@ -205,15 +205,7 @@ function Editor({ initial, isNew }: { initial: Draft; isNew: boolean }) {
                   flex={1}
                   style={{ backgroundColor: colors.bg }}
                 />
-                <View style={styles.switchWrap}>
-                  <Switch
-                    value={ing.scalable}
-                    onValueChange={(v) => setIngredient(idx, { scalable: v })}
-                    accessibilityLabel="Mit Portionen umrechnen"
-                    trackColor={{ true: colors.accent, false: colors.track }}
-                  />
-                  <Text style={[type.footnote, { color: colors.textSecondary }]}>umrechnen</Text>
-                </View>
+                <Toggle label="umrechnen" value={ing.scalable} onChange={(v) => setIngredient(idx, { scalable: v })} />
                 <IconButton
                   icon="trash"
                   label={`Zutat ${ing.name || idx + 1} entfernen`}
@@ -368,7 +360,6 @@ const styles = StyleSheet.create({
   thumb: { borderWidth: 3, borderRadius: radius.list + 3, padding: 2 },
   thumbImg: { width: 120, height: 90, borderRadius: radius.list },
   card: { borderRadius: radius.list, padding: spacing.sm, gap: spacing.sm },
-  switchWrap: { alignItems: 'center', gap: 2, minWidth: 72, minHeight: minTouch, justifyContent: 'flex-end' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   hairline: { height: hairline, marginVertical: spacing.sm },
 });

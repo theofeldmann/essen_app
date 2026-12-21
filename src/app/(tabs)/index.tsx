@@ -33,7 +33,7 @@ export default function RecipesScreen() {
                 <IconButton icon="plus" label="Neues Rezept" onPress={() => router.push('/editor/neu')} />
               }
             />
-            <View style={[styles.search, { backgroundColor: colors.fill }]}>
+            <View style={[styles.search, { backgroundColor: colors.fill, borderColor: colors.controlOutline }]}>
               <Icon name="magnifyingglass" size={18} color={colors.textSecondary} />
               <TextInput
                 value={query}
@@ -80,6 +80,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.list,
     paddingLeft: spacing.sm,
     minHeight: minTouch,
+    borderWidth: 1,
   },
   searchInput: { flex: 1, paddingVertical: 10, outlineStyle: 'none' } as object,
   clear: { width: minTouch, height: minTouch },

@@ -22,7 +22,7 @@ export function Field({ label, error, flex, style, multiline, ...rest }: FieldPr
           {
             color: colors.text,
             backgroundColor: colors.fill,
-            borderColor: error ? red : 'transparent',
+            borderColor: error ? red : colors.controlOutline,
             minHeight: multiline ? 96 : minTouch,
             textAlignVertical: multiline ? 'top' : 'center',
           },
@@ -31,6 +31,40 @@ export function Field({ label, error, flex, style, multiline, ...rest }: FieldPr
         {...rest}
       />
     </View>
+  );
+}
+
+/**
+ * Umschalter im iOS-Stil. Die ganze Zeile (mind. 44 pt) ist antippbar und schaltet.
+ * Aus: Rahmen in controlOutline (3:1), an: Fläche in accent.
+ */
+export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  const { colors } = useTokens();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value }}
+      aria-checked={value}
+      onPress={() => onChange(!value)}
+      style={({ pressed }) => [styles.toggleRow, { opacity: pressed ? 0.7 : 1 }]}>
+      <View
+        style={[
+          styles.track,
+          { backgroundColor: value ? colors.accent : colors.bg, borderColor: value ? colors.accent : colors.controlOutline },
+        ]}>
+        <View
+          style={[
+            styles.knob,
+            {
+              backgroundColor: value ? colors.onAccent : colors.controlOutline,
+              transform: [{ translateX: value ? 18 : 0 }],
+            },
+          ]}
+        />
+      </View>
+      <Text style={[type.footnote, { color: colors.textSecondary }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -62,11 +96,14 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
 const styles = StyleSheet.create({
   input: {
     borderRadius: radius.list - 2,
-    borderWidth: 1.5,
+    borderWidth: 1,
     paddingHorizontal: spacing.sm,
     paddingVertical: 10,
     outlineStyle: 'none',
   } as object,
+  toggleRow: { minHeight: minTouch, minWidth: minTouch, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 4 },
+  track: { width: 44, height: 26, borderRadius: 13, borderWidth: 1.5, padding: 2, justifyContent: 'center' },
+  knob: { width: 19, height: 19, borderRadius: 10 },
   chip: {
     minHeight: minTouch,
     paddingHorizontal: spacing.sm,

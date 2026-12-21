@@ -9,7 +9,15 @@ import { NotFound } from '@/components/not-found';
 import { Button, Centered, IconButton, SectionHeader, Stepper } from '@/components/ui';
 import { hairline, radius, spacing, type } from '@/design/tokens';
 import { useTokens } from '@/design/use-tokens';
-import { clearProgress, formatDuration, loadProgress, saveProgress, type CookProgress } from '@/features/cook/cook-state';
+import {
+  clearProgress,
+  formatDuration,
+  formatTimerLabel,
+  hasStarted,
+  loadProgress,
+  saveProgress,
+  type CookProgress,
+} from '@/features/cook/cook-state';
 import { goBack } from '@/lib/navigation';
 import { useRecipe } from '@/lib/recipes-store';
 import { nextServings, scaleFactor } from '@/lib/scaling';
@@ -42,7 +50,7 @@ export default function RecipeScreen() {
 
   const startCooking = (fresh: boolean) => {
     if (fresh || !progress) {
-      saveProgress(recipe.id, { stepIndex: 0, servings: current, timers: {} });
+      saveProgress(recipe.id, { stepIndex: 0, servings: current, timers: {}, alarmed: [] });
     } else {
       saveProgress(recipe.id, { ...progress, servings: current });
     }
@@ -96,7 +104,7 @@ export default function RecipeScreen() {
                     {s.title ? <Text style={[type.headline, { color: colors.text }]}>{s.title}</Text> : null}
                     <Text style={[type.body, { color: colors.textSecondary }]}>{s.body}</Text>
                     {s.timerSeconds ? (
-                      <Text style={[type.footnote, { color: colors.accent }]}>Timer {formatDuration(s.timerSeconds)}</Text>
+                      <Text style={[type.footnote, { color: colors.accent }]}>Timer {formatTimerLabel(s.timerSeconds)}</Text>
                     ) : null}
                   </View>
                 </View>
@@ -112,7 +120,7 @@ export default function RecipeScreen() {
           { backgroundColor: colors.bg, borderTopColor: colors.separator, paddingBottom: Math.max(insets.bottom, spacing.md) },
         ]}>
         <Centered style={{ gap: spacing.xs }}>
-          {progress && progress.stepIndex > 0 ? (
+          {hasStarted(progress) && progress ? (
             <>
               <Button
                 title={`Weiterkochen · Schritt ${progress.stepIndex + 1} von ${total}`}

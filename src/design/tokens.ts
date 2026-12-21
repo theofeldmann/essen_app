@@ -16,6 +16,8 @@ export const palette = {
     accentSoft: '#FFF1E8',
     track: '#E5E5EA',
     photoPlaceholder: '#F4E4D4',
+    /** Rahmen von Eingabefeldern und Umschaltern (mind. 3:1 zu bg und fill) */
+    controlOutline: '#86868B',
   },
   dark: {
     bg: '#000000',
@@ -29,6 +31,7 @@ export const palette = {
     accentSoft: '#2C1C08',
     track: '#3A3A3C',
     photoPlaceholder: '#2C2219',
+    controlOutline: '#8E8E93',
   },
 } as const;
 
@@ -52,6 +55,8 @@ export const textPairs: readonly [fg: keyof Colors, bg: keyof Colors][] = [
 export const controlPairs: readonly [fg: keyof Colors, bg: keyof Colors][] = [
   ['accent', 'bg'],
   ['accent', 'track'],
+  ['controlOutline', 'bg'],
+  ['controlOutline', 'fill'],
 ];
 
 export const spacing = {

@@ -82,7 +82,7 @@ export function SectionHeader({ title, right }: { title: string; right?: ReactNo
   const { colors } = useTokens();
   return (
     <View style={styles.sectionHeader}>
-      <Text accessibilityRole="header" style={[type.title3, { color: colors.text, flex: 1 }]}>
+      <Text accessibilityRole="header" aria-level={2} style={[type.title3, { color: colors.text, flex: 1 }]}>
         {title}
       </Text>
       {right}

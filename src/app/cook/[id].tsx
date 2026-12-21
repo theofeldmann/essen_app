@@ -23,7 +23,7 @@ import { useTokens } from '@/design/use-tokens';
 import {
   clearProgress,
   formatClock,
-  formatDuration,
+  formatTimerLabel,
   isLastStep,
   loadProgress,
   nextIndex,
@@ -32,7 +32,7 @@ import {
   saveProgress,
   stepIngredients,
 } from '@/features/cook/cook-state';
-import { alarm, primeAlarm, tapBack, tapNext } from '@/features/cook/feedback';
+import { alarm, alarmNeedsGesture, primeAlarm, tapBack, tapNext } from '@/features/cook/feedback';
 import { useScreenAwake } from '@/features/cook/use-screen-awake';
 import type { VoiceCommand } from '@/features/voice/commands';
 import { useVoiceControl } from '@/features/voice/use-voice-control';
@@ -75,8 +75,16 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
   const [servings] = useState(initial?.servings ?? recipe.servings);
   /** Endzeit je Schritt-ID; bleibt nach dem Ablauf stehen, bis man den Timer zurücksetzt */
   const [timers, setTimers] = useState<Record<string, number>>(initial?.timers ?? {});
-  /** Timer, für die der Alarm schon kam (nur diese Sitzung) */
-  const [alarmed, setAlarmed] = useState<Record<string, true>>({});
+  /** Timer, für die der Alarm schon kam (wird mitgespeichert, damit Neuladen nicht erneut klingelt) */
+  const [alarmed, setAlarmed] = useState<Record<string, true>>(() =>
+    Object.fromEntries((initial?.alarmed ?? []).map((id) => [id, true as const])),
+  );
+  /** Ton freigegeben? Nach dem Neuladen braucht der Browser erst ein Antippen. */
+  const [audioOk, setAudioOk] = useState(() => !alarmNeedsGesture());
+  const unlockAudio = useCallback(() => {
+    primeAlarm();
+    setAudioOk(true);
+  }, []);
   const [done, setDone] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -87,13 +95,13 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
 
   // Fortschritt bei jeder Änderung sichern (übersteht Neuladen und Tab-Wechsel)
   useEffect(() => {
-    if (!done) saveProgress(recipe.id, { stepIndex: index, servings, timers });
-  }, [recipe.id, index, servings, timers, done]);
+    if (!done) saveProgress(recipe.id, { stepIndex: index, servings, timers, alarmed: Object.keys(alarmed) });
+  }, [recipe.id, index, servings, timers, alarmed, done]);
 
   // Uhr ticken lassen, solange ein Timer noch nicht gemeldet ist; abgelaufene melden
   useEffect(() => {
     const pending = Object.entries(timers).filter(([id]) => !alarmed[id]);
-    if (pending.length === 0) return;
+    if (pending.length === 0 || done) return;
     const tick = () => {
       const n = Date.now();
       setNow(n);
@@ -110,7 +118,7 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
       clearInterval(t);
       clearTimeout(first);
     };
-  }, [timers, alarmed, recipe.steps]);
+  }, [timers, alarmed, recipe.steps, done]);
 
   // Schrittwechsel-Animation (bei „Bewegung reduzieren“ nur überblenden)
   const [anim] = useState(() => new Animated.Value(1));
@@ -138,6 +146,7 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
   );
 
   const goNext = useCallback(() => {
+    unlockAudio();
     tapNext();
     if (isLastStep(index, total)) {
       clearProgress(recipe.id);
@@ -145,18 +154,19 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
       return;
     }
     goTo(nextIndex(index, total));
-  }, [index, total, recipe.id, goTo]);
+  }, [index, total, recipe.id, goTo, unlockAudio]);
 
   const goPrev = useCallback(() => {
     if (index === 0) return;
+    unlockAudio();
     tapBack();
     goTo(prevIndex(index, total));
-  }, [index, total, goTo]);
+  }, [index, total, goTo, unlockAudio]);
 
   const startTimer = useCallback(() => {
     const seconds = step.timerSeconds;
     if (!seconds) return;
-    primeAlarm();
+    unlockAudio();
     const n = Date.now();
     setAlarmed((a) => {
       const next = { ...a };
@@ -165,11 +175,16 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
     });
     setTimers((t) => ({ ...t, [step.id]: n + seconds * 1000 }));
     setNow(n);
-  }, [step]);
+  }, [step, unlockAudio]);
 
   const resetTimer = useCallback(() => {
     setTimers((t) => {
       const next = { ...t };
+      delete next[step.id];
+      return next;
+    });
+    setAlarmed((a) => {
+      const next = { ...a };
       delete next[step.id];
       return next;
     });
@@ -189,7 +204,10 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
           if (!step.timerSeconds) speak('Dieser Schritt hat keinen Timer.');
           else if (timers[step.id] === undefined || timers[step.id] <= Date.now()) {
             startTimer();
-            speak(`Timer läuft, ${formatDuration(step.timerSeconds)}.`);
+            speak(`Timer läuft, ${formatTimerLabel(step.timerSeconds)}.`);
+          } else {
+            const left = remainingSeconds(timers[step.id]);
+            speak(`Der Timer läuft noch ${Math.floor(left / 60)} Minuten und ${left % 60} Sekunden.`);
           }
           break;
         case 'read':
@@ -313,6 +331,7 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
             variant={micOn ? 'accent' : 'solid'}
             onPress={() => {
               primeAlarm();
+              unlockAudio();
               setMicOn((m) => !m);
             }}
           />
@@ -323,7 +342,10 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
           style={styles.progress}
           accessibilityRole="progressbar"
           accessibilityLabel={`Schritt ${index + 1} von ${total}`}
-          accessibilityValue={{ min: 1, max: total, now: index + 1 }}>
+          accessibilityValue={{ min: 1, max: total, now: index + 1 }}
+          aria-valuemin={1}
+          aria-valuemax={total}
+          aria-valuenow={index + 1}>
           {recipe.steps.map((s, i) => (
             <View key={s.id} style={[styles.segment, { backgroundColor: i <= index ? colors.accent : colors.track }]} />
           ))}
@@ -336,9 +358,22 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
                 ? 'Dieser Browser kann keine Sprache erkennen. Am besten Chrome oder Safari (ab iOS 14.5) im Browser-Tab nutzen.'
                 : voice.error
                   ? voice.error
-                  : 'Hört zu · sag „weiter“, „zurück“, „Timer“, „vorlesen“ oder „Zutaten“'}
+                  : 'Hört zu · sag „weiter“, „zurück“, „Timer“, „vorlesen“ oder „Zutaten“. Die Erkennung übernimmt der Browser – je nach Browser über den Server des Herstellers (z. B. Google, Apple).'}
             </Text>
           </View>
+        ) : null}
+
+        {!audioOk && Object.keys(timers).some((id) => !alarmed[id]) ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Timer-Ton einschalten"
+            onPress={unlockAudio}
+            style={[styles.hint, { backgroundColor: colors.accentSoft, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 44 }]}>
+            <Icon name="speaker" size={18} color={colors.accent} />
+            <Text style={[type.footnote, { color: colors.text, flex: 1 }]}>
+              Einmal hier tippen, damit der Timer-Ton klingt (der Browser verlangt das nach dem Neuladen).
+            </Text>
+          </Pressable>
         ) : null}
 
         {otherTimers.map((t) => (
@@ -383,7 +418,7 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
                     ? `Timer läuft, noch ${formatClock(remainingSeconds(endsAt, now))}. Antippen zum Stoppen.`
                     : finished
                       ? 'Timer abgelaufen. Antippen zum Zurücksetzen.'
-                      : `Timer starten, ${formatDuration(step.timerSeconds)}`
+                      : `Timer starten, ${formatTimerLabel(step.timerSeconds)}`
                 }
                 onPress={running || finished ? resetTimer : startTimer}
                 style={({ pressed }) => [
