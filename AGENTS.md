@@ -36,6 +36,9 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## Rules
 
+- „Schritt“ is its own project. Never change anything belonging to the user's other app Fridged (repository, Supabase project, keys); at most read it as a pattern. This app gets its own Supabase project.
+- API keys and access codes never go into the app, the repository or the chat. `EXPO_PUBLIC_*` values are public.
+- Run paid Claude API calls only after telling the user what they cost.
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md

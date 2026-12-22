@@ -1,0 +1,3 @@
+# Der Scan prüft einen eigenen Zugangscode statt eines Supabase-Logins (siehe handler.ts).
+[functions.scan-recipe]
+verify_jwt = false

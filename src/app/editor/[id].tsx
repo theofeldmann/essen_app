@@ -21,19 +21,30 @@ import {
   type DraftStep,
 } from '@/features/editor/draft';
 import type { ValidationIssue } from '@/features/editor/validate';
+import { clearScanDraft, loadScanDraft } from '@/features/scan/scan-draft';
 import { confirm } from '@/lib/confirm';
 import { clearProgress } from '@/features/cook/cook-state';
 import { deleteOwnRecipe, getOwnRecipes, getRecipe, isBuiltinId, saveOwnRecipe } from '@/lib/recipes-store';
 
 export default function EditorRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, quelle } = useLocalSearchParams<{ id: string; quelle?: string }>();
+  const [scan] = useState(() => (quelle === 'scan' ? loadScanDraft() : null));
   const isNew = !id || id === 'neu';
   const existing = isNew ? undefined : getRecipe(id);
   if (!isNew && !existing) return <NotFound />;
+  if (isNew && scan) return <Editor key="scan" initial={scan.draft} isNew hints={scan.hints} fromScan />;
   return <Editor key={id ?? 'neu'} initial={existing ? recipeToDraft(existing) : emptyDraft()} isNew={isNew} />;
 }
 
-function Editor({ initial, isNew }: { initial: Draft; isNew: boolean }) {
+type EditorProps = {
+  initial: Draft;
+  isNew: boolean;
+  /** Aus einem Scan: noch nicht gesichert, deshalb vor dem Schließen immer nachfragen */
+  fromScan?: boolean;
+  hints?: string[];
+};
+
+function Editor({ initial, isNew, fromScan = false, hints = [] }: EditorProps) {
   const { colors, scheme } = useTokens();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<Draft>(initial);
@@ -54,13 +65,15 @@ function Editor({ initial, isNew }: { initial: Draft; isNew: boolean }) {
 
   /** Nach dem Sichern: neues Rezept öffnen; beim Bearbeiten zurück zur (aktualisierten) Rezeptseite. */
   const leave = (savedId?: string) => {
+    if (fromScan) clearScanDraft();
     if (router.canGoBack() && !(savedId && isNew)) router.back();
     else if (savedId) router.replace({ pathname: '/recipe/[id]', params: { id: savedId } });
     else router.replace('/meine');
   };
 
   const cancel = async () => {
-    if (dirty && !(await confirm('Änderungen verwerfen?', 'Deine Eingaben gehen verloren.', 'Verwerfen'))) return;
+    const question = fromScan ? 'Gescanntes Rezept verwerfen?' : 'Änderungen verwerfen?';
+    if ((dirty || fromScan) && !(await confirm(question, 'Deine Eingaben gehen verloren.', 'Verwerfen'))) return;
     leave();
   };
 
@@ -98,7 +111,7 @@ function Editor({ initial, isNew }: { initial: Draft; isNew: boolean }) {
             <Text style={[type.body, { color: colors.accent }]}>Abbrechen</Text>
           </Pressable>
           <Text accessibilityRole="header" style={[type.headline, { color: colors.text, flex: 1, textAlign: 'center' }]} numberOfLines={1}>
-            {isNew ? 'Neues Rezept' : 'Bearbeiten'}
+            {fromScan ? 'Rezept prüfen' : isNew ? 'Neues Rezept' : 'Bearbeiten'}
           </Text>
           <Pressable accessibilityRole="button" onPress={save} style={[styles.headerBtn, { alignItems: 'flex-end' }]} hitSlop={6}>
             <Text style={[type.headline, { color: colors.accent }]}>Sichern</Text>
@@ -114,6 +127,20 @@ function Editor({ initial, isNew }: { initial: Draft; isNew: boolean }) {
               {issues.map((i, n) => (
                 <Text key={n} style={[type.subheadline, { color: colors.text }]}>
                   • {i.message}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+
+          {fromScan ? (
+            <View style={[styles.scanNote, { backgroundColor: colors.accentSoft }]}>
+              <Text style={[type.headline, { color: colors.text }]}>Bitte kurz mit dem Original vergleichen</Text>
+              <Text style={[type.subheadline, { color: colors.text }]}>
+                Claude hat das Rezept ausgelesen und kann sich vertun, vor allem bei Mengen und Zeiten.
+              </Text>
+              {hints.map((hint, n) => (
+                <Text key={n} style={[type.subheadline, { color: colors.text }]}>
+                  • {hint}
                 </Text>
               ))}
             </View>
@@ -360,6 +387,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: spacing.page, paddingTop: spacing.lg, gap: spacing.md },
   row: { flexDirection: 'row', gap: spacing.xs },
   errors: { borderWidth: 1.5, borderRadius: radius.list, padding: spacing.md, gap: 4 },
+  scanNote: { borderRadius: radius.list, padding: spacing.md, gap: spacing.xs },
   thumb: { borderWidth: 3, borderRadius: radius.list + 3, padding: 2 },
   thumbImg: { width: 120, height: 90, borderRadius: radius.list },
   card: { borderRadius: radius.list, padding: spacing.sm, gap: spacing.sm },

@@ -7,12 +7,14 @@ import { RecipeCard } from '@/components/recipe-card';
 import { Button, Centered, IconButton } from '@/components/ui';
 import { radius, spacing, type } from '@/design/tokens';
 import { useTokens } from '@/design/use-tokens';
+import { scanAvailable } from '@/features/scan/config';
 import { useOwnRecipes } from '@/lib/recipes-store';
 
 export default function MeineScreen() {
   const { colors } = useTokens();
   const own = useOwnRecipes();
   const create = () => router.push('/editor/neu');
+  const scan = () => router.push('/scan');
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]} edges={['top', 'left', 'right']}>
@@ -22,7 +24,17 @@ export default function MeineScreen() {
         contentContainerStyle={styles.content}
         ListHeaderComponent={
           <Centered style={styles.header}>
-            <LargeTitle title="Meine" right={own.length ? <IconButton icon="plus" label="Neues Rezept" onPress={create} /> : null} />
+            <LargeTitle
+              title="Meine"
+              right={
+                own.length ? (
+                  <>
+                    {scanAvailable ? <IconButton icon="camera" label="Rezept scannen" onPress={scan} /> : null}
+                    <IconButton icon="plus" label="Neues Rezept" onPress={create} />
+                  </>
+                ) : null
+              }
+            />
             <Text style={[type.subheadline, { color: colors.textSecondary }]}>
               Deine eigenen Rezepte. Sie bleiben in diesem Browser gespeichert.
             </Text>
@@ -41,6 +53,9 @@ export default function MeineScreen() {
               Leg dein erstes Rezept an: Zutaten, Schritte und Timer – danach kannst du es im Kochmodus kochen.
             </Text>
             <Button title="Neues Rezept" icon="plus" onPress={create} style={{ alignSelf: 'stretch' }} />
+            {scanAvailable ? (
+              <Button title="Rezept scannen" icon="camera" variant="secondary" onPress={scan} style={{ alignSelf: 'stretch' }} />
+            ) : null}
           </Centered>
         }
       />

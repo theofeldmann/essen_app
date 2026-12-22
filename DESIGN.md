@@ -97,6 +97,7 @@ Ausschließlich **SF Pro** (System), in der App über die Text-Styles von iOS, d
 | Gefällt mir | `heart` / `heart.fill` |
 | Speichern | `bookmark` / `bookmark.fill` |
 | Neues Rezept | `plus` |
+| Rezept scannen | `camera` |
 | Kochen starten | `play.fill` |
 | Zeit | `clock` |
 

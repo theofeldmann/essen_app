@@ -26,6 +26,7 @@ export type IconName =
   | 'pencil'
   | 'trash'
   | 'speaker'
+  | 'camera'
   | 'list';
 
 type Props = { name: IconName; size?: number; color: string };
@@ -115,6 +116,14 @@ export function Icon({ name, size = 24, color }: Props) {
       break;
     case 'trash':
       body = <Path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6" {...stroke} />;
+      break;
+    case 'camera':
+      body = (
+        <>
+          <Path d="M4 8.5A1.5 1.5 0 015.5 7H8l1.5-2.5h5L16 7h2.5A1.5 1.5 0 0120 8.5v9a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.5v-9z" {...stroke} />
+          <Circle cx={12} cy={12.8} r={3.4} {...stroke} />
+        </>
+      );
       break;
     case 'speaker':
       body = <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5zM15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11" {...stroke} />;
