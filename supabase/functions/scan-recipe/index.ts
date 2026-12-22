@@ -96,6 +96,7 @@ async function read(input: ScanInput, signal: AbortSignal): Promise<unknown> {
 }
 
 function errorCode(e: unknown) {
+  if (e instanceof Anthropic.APIUserAbortError) return 'failed'; // App hat abgebrochen, niemand liest die Antwort
   if (e instanceof Anthropic.APIConnectionTimeoutError) return 'timeout';
   if (e instanceof Anthropic.APIConnectionError) return 'busy';
   if (!(e instanceof Anthropic.APIError)) return 'failed';

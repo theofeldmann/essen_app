@@ -93,7 +93,7 @@ function Scan() {
     setError(null);
     setScanning(true);
     try {
-      const scan = await requestScan(SCAN_URL, code, { images: photos.map((p) => p.data), text }, controller.signal);
+      const scan = await requestScan(SCAN_URL, code, { images: photos.map((p) => p.data), text: text.trim() }, controller.signal);
       if (controller.signal.aborted) return;
       setAccessCode(code.trim());
       storeScanDraft(scanToDraft(scan));

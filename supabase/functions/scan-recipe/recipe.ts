@@ -163,13 +163,15 @@ export function sanitizeScan(raw: unknown): ScanResult | null {
     const amount = positive(item.menge, 100_000);
     const position = `Zutat ${ingredients.length + 1}`;
     if (!base) {
-      const rest = [amount, unit, note].filter(Boolean).join(' ');
+      const rest = [amount && germanNumber(amount), unit, note].filter(Boolean).join(' ');
       if (!rest) continue;
       // Bleibt mit leerem Namen stehen: Der Editor verlangt ihn vor dem Sichern
       hints.push(`${position}: Der Name fehlt (erkannt: ${rest}).`);
     }
     // Der Editor hat kein eigenes Feld für den Hinweis: „Butter, weich“
-    const name = base && text(note ? `${base}, ${note}` : base, SCAN_LIMITS.ingredientName);
+    const full = note ? `${base}, ${note}` : base;
+    const name = base && text(full, SCAN_LIMITS.ingredientName);
+    if (name && name.length < full.length) hints.push(`${position}: Der Name war zu lang und wurde gekürzt.`);
     if (amount === null && typeof item.menge === 'number') hints.push(`${base ? `„${base}“` : position}: Menge prüfen.`);
     if (typeof item.nr === 'number' && !indexByNr.has(item.nr)) indexByNr.set(item.nr, ingredients.length);
     ingredients.push({

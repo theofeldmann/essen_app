@@ -56,14 +56,14 @@ describe('sanitizeScan', () => {
     const r = sanitizeScan({
       ...pancakes,
       portionen: 2.5,
-      zutaten: [{ nr: 1, menge: 200, einheit: 'g', name: '' }],
+      zutaten: [{ nr: 1, menge: 0.5, einheit: 'l', name: '' }],
       schritte: [{ titel: 'Backen', text: '', timer_minuten: 20, zutaten: [1] }],
       unklar: [],
     })!;
-    expect(r.ingredients).toEqual([{ amount: 200, unit: 'g', name: '', group: '', scalable: true }]);
+    expect(r.ingredients).toEqual([{ amount: 0.5, unit: 'l', name: '', group: '', scalable: true }]);
     expect(r.steps).toEqual([{ title: 'Backen', body: '', timerSeconds: 1200, ingredients: [0] }]);
     expect(r.hints).toEqual([
-      'Zutat 1: Der Name fehlt (erkannt: 200 g).',
+      'Zutat 1: Der Name fehlt (erkannt: 0,5 l).',
       'Schritt 1: Die Beschreibung fehlt.',
       'Im Rezept stehen 2,5 Portionen, eingetragen ist die gerundete Zahl.',
     ]);
