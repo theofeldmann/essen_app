@@ -1,52 +1,42 @@
-// Mini-Server für den Rezept-Scan (Supabase Edge Function, verify_jwt = false:
-// die Anmeldung ist der eigene Zugangscode, geprüft in handler.ts).
+// Mini-Server für den Rezept-Scan, läuft bei Deno Deploy (Einrichtung: README.md).
 //
-// Geheimnisse (nur im Supabase-Dashboard eintragen, nie im Code):
+// Geheimnisse (nur bei Deno Deploy eintragen, nie im Code):
 //   ANTHROPIC_API_KEY   Schlüssel aus der Claude Console
 //   SCAN_ACCESS_CODE    selbst ausgedachter Code, mindestens 16 Zeichen
 // Freiwillig: SCAN_DAILY_LIMIT (Standard 30), SCAN_MODEL, SCAN_ALLOWED_ORIGINS (mit Komma getrennt)
-import Anthropic from 'npm:@anthropic-ai/sdk@1.23.0';
-import { createClient } from 'npm:@supabase/supabase-js@2.120.1';
+import Anthropic from '@anthropic-ai/sdk';
 
 import { createHandler, ScanError, type ScanInput } from './handler.ts';
+import { parseLimit, reserveScan } from './quota.ts';
 import { OUTPUT_SCHEMA, SYSTEM_PROMPT } from './recipe.ts';
 
 const env = (name: string) => Deno.env.get(name)?.trim() || undefined;
 
 const apiKey = env('ANTHROPIC_API_KEY');
 const model = env('SCAN_MODEL') ?? 'claude-haiku-5-5';
-const dailyLimit = Number(env('SCAN_DAILY_LIMIT') ?? 30);
+const dailyLimit = parseLimit(env('SCAN_DAILY_LIMIT'));
 const allowedOrigins = (env('SCAN_ALLOWED_ORIGINS') ?? 'https://theofeldmann.github.io').split(',').map((o) =>
   o.trim()
 );
 
-function databaseKey(): string | undefined {
-  try {
-    const key = JSON.parse(env('SUPABASE_SECRET_KEYS') ?? '{}').default;
-    if (typeof key === 'string') return key;
-  } catch {
-    // alter Schlüssel als Ersatz
-  }
-  return env('SUPABASE_SERVICE_ROLE_KEY');
-}
-
-const url = env('SUPABASE_URL');
-const key = databaseKey();
-const database = url && key
-  ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-  : null;
 // Ohne Wiederholung, damit ein gebuchter Scan höchstens einen bezahlten Aufruf auslöst.
-// 120 s: unter dem Zeitlimit der Edge Function (150 s) und dem der App (140 s).
+// 120 s: unter dem Zeitlimit der App (140 s).
 const claude = apiKey ? new Anthropic({ apiKey, maxRetries: 0, timeout: 120_000 }) : null;
 
+// Erst beim ersten Scan öffnen: Fehlt die Datenbank, soll der Server trotzdem starten und es sagen.
+let database: Promise<Deno.Kv> | undefined;
+
 async function reserve(): Promise<boolean> {
-  const { data, error } = await database!.rpc('reserve_scan', { daily_limit: dailyLimit });
-  // Ohne funktionierenden Zähler lieber gar nicht scannen
-  if (error) {
-    console.error(`Tageszähler nicht erreichbar: ${error.code}`);
-    throw new ScanError('failed');
+  let kv: Deno.Kv;
+  try {
+    kv = await (database ??= Deno.openKv());
+  } catch (e) {
+    database = undefined;
+    console.error(`Deno KV nicht verbunden: ${e instanceof Error ? e.name : 'unbekannt'}`);
+    throw new ScanError('not_configured');
   }
-  return data === true;
+  // Ohne funktionierenden Zähler lieber gar nicht scannen: Fehler hier brechen den Scan ab
+  return await reserveScan(kv, dailyLimit);
 }
 
 function instruction({ images, text }: ScanInput): string {
@@ -111,7 +101,7 @@ Deno.serve(
   createHandler({
     allowedOrigins,
     accessCode: env('SCAN_ACCESS_CODE'),
-    configured: !!claude && !!database,
+    configured: !!claude,
     reserve,
     read,
     log: (m) => console.error(m),

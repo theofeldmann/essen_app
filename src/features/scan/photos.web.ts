@@ -1,4 +1,4 @@
-import { SCAN_LIMITS } from '../../../supabase/functions/scan-recipe/recipe';
+import { SCAN_LIMITS } from '../../../server/recipe';
 
 import type { ScanPhoto } from './photos';
 

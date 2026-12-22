@@ -1,7 +1,7 @@
 import { ILLUSTRATION_KEYS } from '@/components/illustration';
 import { LIMITS } from '@/features/editor/validate';
 
-import { ILLUSTRATIONS, OUTPUT_SCHEMA, sanitizeScan, SCAN_LIMITS } from '../../../supabase/functions/scan-recipe/recipe';
+import { ILLUSTRATIONS, OUTPUT_SCHEMA, sanitizeScan, SCAN_LIMITS } from '../../../server/recipe';
 import { pancakes } from './scan-fixture';
 
 describe('sanitizeScan', () => {

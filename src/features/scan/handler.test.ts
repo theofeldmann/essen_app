@@ -1,11 +1,18 @@
 /** @jest-environment node */
-import { createHandler, ScanError, type ScanDeps } from '../../../supabase/functions/scan-recipe/handler';
-import { SCAN_LIMITS } from '../../../supabase/functions/scan-recipe/recipe';
+import { createHandler, ScanError, type ScanDeps } from '../../../server/handler';
+import { SCAN_LIMITS } from '../../../server/recipe';
 import { pancakes } from './scan-fixture';
 
 const ORIGIN = 'https://theofeldmann.github.io';
 const CODE = 'grüne-gurken-kochen-gut';
 const JPEG = '/9j/4AAQSkZJRgABAQAAAQ==';
+
+const request = (body: unknown) =>
+  new Request('https://scan.example/', {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'x-access-code': encodeURIComponent(CODE) },
+    body: JSON.stringify(body),
+  });
 
 function setup(over: Partial<ScanDeps> = {}) {
   const deps = {
@@ -19,7 +26,7 @@ function setup(over: Partial<ScanDeps> = {}) {
   const handle = createHandler(deps);
   const send = async (body: unknown, { code = CODE, origin = ORIGIN, method = 'POST', ip = '1.2.3.4' } = {}) => {
     const res = await handle(
-      new Request('https://x.supabase.co/functions/v1/scan-recipe', {
+      new Request('https://scan.example/', {
         method,
         headers: { origin, 'x-access-code': encodeURIComponent(code), 'x-forwarded-for': ip },
         body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
@@ -103,8 +110,35 @@ it('lässt auch gleichzeitig höchstens zehn falsche Codes prüfen', async () =>
 it('gibt Fehler verständlich weiter und verrät keine Einzelheiten', async () => {
   const log = jest.fn();
   expect((await setup({ read: async () => ({ lesbar: false }) }).send({ text: 'x' })).json).toEqual({ error: 'unreadable' });
-  expect((await setup({ read: async () => { throw new ScanError('no_credit'); } }).send({ text: 'x' })).status).toBe(502);
+  expect((await setup({ read: async () => { throw new ScanError('no_credit'); } }).send({ text: 'x' })).json).toEqual({ error: 'no_credit' });
   const res = await setup({ log, read: async () => { throw new Error('geheim sk-123'); } }).send({ text: 'x' });
   expect(res.json).toEqual({ error: 'failed' });
   expect(JSON.stringify(log.mock.calls)).not.toContain('sk-123');
+});
+
+it('sendet Lebenszeichen, solange Claude liest', async () => {
+  const handle = createHandler({
+    ...setup({ read: () => new Promise((r) => setTimeout(() => r(pancakes), 120)) }),
+    aliveMs: 20,
+  });
+  const res = await handle(request({ text: 'x' }));
+  const body = await res.text();
+  expect(body.length - body.trimStart().length).toBeGreaterThan(3);
+  expect(JSON.parse(body).recipe.title).toBe('Pfannkuchen');
+});
+
+it('bricht Claude ab, wenn die App nicht mehr zuhört', async () => {
+  let signal: AbortSignal | undefined;
+  const handle = createHandler(setup({ read: (_input, s) => { signal = s; return new Promise(() => {}); } }));
+  const res = await handle(request({ text: 'x' }));
+  expect(signal?.aborted).toBe(false);
+  await res.body?.cancel();
+  expect(signal?.aborted).toBe(true);
+});
+
+it('bucht ohne funktionierenden Zähler keinen Scan', async () => {
+  const s = setup({ reserve: async () => { throw new Error('KV weg'); } });
+  const res = await s.send({ text: 'x' });
+  expect([res.status, res.json]).toEqual([502, { error: 'failed' }]);
+  expect(s.read).not.toHaveBeenCalled();
 });

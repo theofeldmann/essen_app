@@ -4,7 +4,7 @@ import { emptyIngredient, emptyStep, localId, type Draft } from '@/features/edit
 import { formatNumber } from '@/lib/scaling';
 import { getStore, readJson, writeJson } from '@/lib/storage';
 
-import type { ScanResult } from '../../../supabase/functions/scan-recipe/recipe';
+import type { ScanResult } from '../../../server/recipe';
 
 const DRAFT_KEY = 'schritt.scanDraft.v1';
 

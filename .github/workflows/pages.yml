@@ -34,9 +34,11 @@ jobs:
         run: npx jest --ci
       - name: Typprüfung
         run: npx tsc --noEmit
-      - name: Typprüfung Mini-Server
-        working-directory: supabase/functions/scan-recipe
-        run: npx --yes deno@2.9.9 check --no-config --no-lock --node-modules-dir=none index.ts
+      - name: Mini-Server prüfen
+        working-directory: server
+        run: |
+          npx --yes deno@2.5.0 task check
+          npx --yes deno@2.5.0 task test
       - name: Lint
         run: npx expo lint
       - name: Web-Export

@@ -1,0 +1,17 @@
+{
+  "imports": {
+    "@anthropic-ai/sdk": "npm:@anthropic-ai/sdk@1.23.0"
+  },
+  "nodeModulesDir": "none",
+  "unstable": ["kv"],
+  "tasks": {
+    "check": "deno check main.ts quota_test.ts",
+    "test": "deno test quota_test.ts"
+  },
+  "deploy": {
+    "runtime": {
+      "type": "dynamic",
+      "entrypoint": "main.ts"
+    }
+  }
+}

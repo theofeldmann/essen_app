@@ -1,7 +1,7 @@
 import { getStore } from '@/lib/storage';
 
-import type { ScanErrorCode } from '../../../supabase/functions/scan-recipe/handler';
-import type { ScanResult } from '../../../supabase/functions/scan-recipe/recipe';
+import type { ScanErrorCode } from '../../../server/handler';
+import type { ScanResult } from '../../../server/recipe';
 
 const CODE_KEY = 'schritt.scanCode.v1';
 const TIMEOUT_MS = 140_000;
@@ -34,7 +34,7 @@ const MESSAGES: Record<ScanFailure, string> = {
   method: 'Beim Scannen ist etwas schiefgegangen. Bitte versuch es noch einmal.',
   failed: 'Beim Scannen ist etwas schiefgegangen. Bitte versuch es noch einmal.',
   offline: 'Du bist offline. Zum Scannen brauchst du Internet.',
-  unreachable: 'Der Scan-Server antwortet nicht. Vielleicht ist das Supabase-Projekt pausiert.',
+  unreachable: 'Der Scan-Server antwortet nicht. Bitte versuch es gleich noch einmal.',
   timeout: 'Das hat zu lange gedauert. Nimm weniger Fotos auf einmal oder versuch es später noch einmal.',
   cancelled: 'Abgebrochen.',
 };

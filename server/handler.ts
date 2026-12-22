@@ -62,6 +62,8 @@ export type ScanDeps = {
   /** Fragt Claude; wirft ScanError. signal: Die App hat abgebrochen. */
   read: (input: ScanInput, signal: AbortSignal) => Promise<unknown>;
   now?: () => number;
+  /** Abstand der Lebenszeichen, während Claude liest. */
+  aliveMs?: number;
   log?: (message: string) => void;
 };
 
@@ -160,15 +162,54 @@ export function createHandler(deps: ScanDeps): (req: Request) => Promise<Respons
     throw new ScanError('bad_code');
   };
 
-  const scan = async (req: Request): Promise<ScanResult> => {
+  const prepare = async (req: Request): Promise<ScanInput> => {
     if (req.method !== 'POST') throw new ScanError('method');
     if (!deps.configured || (deps.accessCode ?? '').length < MIN_CODE_LENGTH) throw new ScanError('not_configured');
     await checkCode(req);
     const input = parseInput(await readBody(req));
     if (!(await deps.reserve())) throw new ScanError('daily_limit');
-    const recipe = sanitizeScan(await deps.read(input, req.signal));
-    if (!recipe) throw new ScanError('unreadable');
-    return recipe;
+    return input;
+  };
+
+  const errorCode = (e: unknown): ScanErrorCode => {
+    if (e instanceof ScanError) return e.code;
+    log(`unerwarteter Fehler: ${e instanceof Error ? e.name : 'unbekannt'}`);
+    return 'failed';
+  };
+
+  const scan = async (input: ScanInput, signal: AbortSignal): Promise<{ recipe: ScanResult } | { error: ScanErrorCode }> => {
+    try {
+      const recipe = sanitizeScan(await deps.read(input, signal));
+      return recipe ? { recipe } : { error: 'unreadable' };
+    } catch (e) {
+      return { error: errorCode(e) };
+    }
+  };
+
+  /**
+   * Der Anbieter darf eine Instanz beenden, die eine Weile nichts sendet. Deshalb gehen bis zum
+   * Ergebnis Leerzeichen raus, die JSON.parse überliest. Der Status steht dann schon auf 200,
+   * Fehler von Claude stehen darum nur im Inhalt ({ error }).
+   */
+  const answer = (input: ScanInput, reqSignal: AbortSignal): ReadableStream<Uint8Array> => {
+    const encoder = new TextEncoder();
+    const gone = new AbortController();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    return new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(' '));
+        timer = setInterval(() => controller.enqueue(encoder.encode(' ')), deps.aliveMs ?? 3000);
+        const result = await scan(input, AbortSignal.any([gone.signal, reqSignal]));
+        clearInterval(timer);
+        if (gone.signal.aborted) return;
+        controller.enqueue(encoder.encode(JSON.stringify(result)));
+        controller.close();
+      },
+      cancel() {
+        clearInterval(timer);
+        gone.abort();
+      },
+    });
   };
 
   return async (req) => {
@@ -196,11 +237,9 @@ export function createHandler(deps: ScanDeps): (req: Request) => Promise<Respons
       });
     }
     try {
-      return new Response(JSON.stringify({ recipe: await scan(req) }), { status: 200, headers });
+      return new Response(answer(await prepare(req), req.signal), { status: 200, headers });
     } catch (e) {
-      if (e instanceof ScanError) return fail(e.code);
-      log(`unerwarteter Fehler: ${e instanceof Error ? e.name : 'unbekannt'}`);
-      return fail('failed');
+      return fail(errorCode(e));
     }
   };
 }

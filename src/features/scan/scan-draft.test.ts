@@ -1,7 +1,7 @@
 import { draftToRecipe } from '@/features/editor/draft';
 import { memoryStore, setStoreForTests } from '@/lib/storage';
 
-import { sanitizeScan } from '../../../supabase/functions/scan-recipe/recipe';
+import { sanitizeScan } from '../../../server/recipe';
 import { requestScan } from './api';
 import { clearScanDraft, loadScanDraft, scanToDraft, storeScanDraft } from './scan-draft';
 import { pancakes } from './scan-fixture';

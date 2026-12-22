@@ -36,7 +36,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## Rules
 
-- „Schritt“ is its own project. Never change anything belonging to the user's other app Fridged (repository, Supabase project, keys); at most read it as a pattern. This app gets its own Supabase project.
+- „Schritt“ is its own project. Never change anything belonging to the user's other app Fridged (repository, Supabase project, keys); at most read it as a pattern. This app gets its own Supabase project. The recipe scan server lives in `server/` (Deno Deploy, free plan); do not move it to Supabase or a paid plan.
 - API keys and access codes never go into the app, the repository or the chat. `EXPO_PUBLIC_*` values are public.
 - Run paid Claude API calls only after telling the user what they cost.
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.

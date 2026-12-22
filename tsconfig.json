@@ -26,6 +26,8 @@
     "dist",
     "android",
     "ios",
-    "supabase/functions/*/index.ts"
+    "server/main.ts",
+    "server/quota.ts",
+    "server/quota_test.ts"
   ]
 }

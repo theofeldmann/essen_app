@@ -14,7 +14,7 @@ import { pickPhotoFiles, preparePhoto, type ScanPhoto } from '@/features/scan/ph
 import { loadScanDraft, scanToDraft, storeScanDraft } from '@/features/scan/scan-draft';
 import { confirm } from '@/lib/confirm';
 
-import { SCAN_LIMITS } from '../../supabase/functions/scan-recipe/recipe';
+import { SCAN_LIMITS } from '../../server/recipe';
 
 export default function ScanRoute() {
   return scanAvailable ? <Scan /> : <Redirect href="/meine" />;
