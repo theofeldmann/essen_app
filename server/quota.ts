@@ -29,3 +29,25 @@ export function parseLimit(value: string | undefined, fallback = 30): number {
   if (value === undefined || !/^\d{1,4}$/.test(value)) return fallback;
   return Number(value);
 }
+
+/**
+ * Ist der Zähler für alle Instanzen derselbe? Ohne zugewiesene Datenbank meldet Deno.openKv()
+ * keinen Fehler, sondern nimmt still einen Speicher pro Instanz, und das Tageslimit wäre wertlos.
+ * Deno verbindet sich nur dann mit einer Datenbank, wenn DENO_KV_DEFAULT_PATH eine Netzadresse ist.
+ */
+export function isSharedKv(defaultPath: string | undefined): boolean {
+  return /^https?:\/\//.test(defaultPath ?? '');
+}
+
+/** Wartet höchstens ms auf das Ergebnis. */
+export async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Zeit abgelaufen')), ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

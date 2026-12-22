@@ -4,10 +4,11 @@
 //   ANTHROPIC_API_KEY   Schlüssel aus der Claude Console
 //   SCAN_ACCESS_CODE    selbst ausgedachter Code, mindestens 16 Zeichen
 // Freiwillig: SCAN_DAILY_LIMIT (Standard 30), SCAN_MODEL, SCAN_ALLOWED_ORIGINS (mit Komma getrennt)
+// Nur zum Testen auf dem eigenen Rechner: SCAN_LOCAL_KV=1 erlaubt einen lokalen Zähler
 import Anthropic from '@anthropic-ai/sdk';
 
-import { createHandler, ScanError, type ScanInput } from './handler.ts';
-import { parseLimit, reserveScan } from './quota.ts';
+import { createHandler, MIN_CODE_LENGTH, ScanError, type ScanInput } from './handler.ts';
+import { isSharedKv, parseLimit, reserveScan, within } from './quota.ts';
 import { OUTPUT_SCHEMA, SYSTEM_PROMPT } from './recipe.ts';
 
 const env = (name: string) => Deno.env.get(name)?.trim() || undefined;
@@ -23,20 +24,19 @@ const allowedOrigins = (env('SCAN_ALLOWED_ORIGINS') ?? 'https://theofeldmann.git
 // 120 s: unter dem Zeitlimit der App (140 s).
 const claude = apiKey ? new Anthropic({ apiKey, maxRetries: 0, timeout: 120_000 }) : null;
 
-// Erst beim ersten Scan öffnen: Fehlt die Datenbank, soll der Server trotzdem starten und es sagen.
+const counterReady = isSharedKv(env('DENO_KV_DEFAULT_PATH')) || env('SCAN_LOCAL_KV') === '1';
 let database: Promise<Deno.Kv> | undefined;
 
+// Ohne funktionierenden Zähler lieber gar nicht scannen: Jeder Fehler hier bricht den Scan ab.
 async function reserve(): Promise<boolean> {
-  let kv: Deno.Kv;
   try {
-    kv = await (database ??= Deno.openKv());
+    const kv = await within(10_000, database ??= Deno.openKv());
+    return await within(10_000, reserveScan(kv, dailyLimit));
   } catch (e) {
     database = undefined;
-    console.error(`Deno KV nicht verbunden: ${e instanceof Error ? e.name : 'unbekannt'}`);
-    throw new ScanError('not_configured');
+    console.error(`Tageszähler nicht erreichbar: ${e instanceof Error ? e.name : 'unbekannt'}`);
+    throw new ScanError('failed');
   }
-  // Ohne funktionierenden Zähler lieber gar nicht scannen: Fehler hier brechen den Scan ab
-  return await reserveScan(kv, dailyLimit);
 }
 
 function instruction({ images, text }: ScanInput): string {
@@ -97,11 +97,16 @@ function errorCode(e: unknown) {
   return 'failed';
 }
 
+// Hilft beim Einrichten: sagt im Protokoll, was fehlt, aber nie die Werte
+if (!claude) console.error('Es fehlt: ANTHROPIC_API_KEY');
+if ((env('SCAN_ACCESS_CODE') ?? '').length < MIN_CODE_LENGTH) console.error(`Es fehlt: SCAN_ACCESS_CODE mit mindestens ${MIN_CODE_LENGTH} Zeichen`);
+if (!counterReady) console.error('Es fehlt: eine zugewiesene Deno-KV-Datenbank');
+
 Deno.serve(
   createHandler({
     allowedOrigins,
     accessCode: env('SCAN_ACCESS_CODE'),
-    configured: !!claude,
+    configured: !!claude && counterReady,
     reserve,
     read,
     log: (m) => console.error(m),

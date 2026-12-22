@@ -1,4 +1,4 @@
-import { berlinDay, parseLimit, reserveScan } from './quota.ts';
+import { berlinDay, isSharedKv, parseLimit, reserveScan, within } from './quota.ts';
 
 function equal(actual: unknown, expected: unknown) {
   if (actual !== expected) throw new Error(`${actual} statt ${expected}`);
@@ -27,4 +27,14 @@ Deno.test('Tag und Limit', () => {
   equal(parseLimit('5'), 5);
   equal(parseLimit('0'), 0);
   for (const wrong of ['viele', '-1', '1e9', 'Infinity', '']) equal(parseLimit(wrong), 30);
+});
+
+Deno.test('nur eine Datenbank im Netz zählt als gemeinsamer Zähler', () => {
+  equal(isSharedKv('https://api.deno.com/v2/databases/x/connect'), true);
+  for (const local of [undefined, '', ':memory:', '/tmp/kv.sqlite']) equal(isSharedKv(local), false);
+});
+
+Deno.test('wartet nicht endlos auf den Zähler', async () => {
+  equal(await within(1000, Promise.resolve(5)), 5);
+  equal(await within(10, new Promise(() => {})).catch((e) => e.message), 'Zeit abgelaufen');
 });
