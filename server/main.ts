@@ -24,7 +24,8 @@ const allowedOrigins = (env('SCAN_ALLOWED_ORIGINS') ?? 'https://theofeldmann.git
 // 120 s: unter dem Zeitlimit der App (140 s).
 const claude = apiKey ? new Anthropic({ apiKey, maxRetries: 0, timeout: 120_000 }) : null;
 
-const counterReady = isSharedKv(env('DENO_KV_DEFAULT_PATH')) || env('SCAN_LOCAL_KV') === '1';
+const counterReady = isSharedKv(env('DENO_KV_DEFAULT_PATH'), env('DENO_KV_PATH_PREFIX')) ||
+  (env('SCAN_LOCAL_KV') === '1' && !env('DENO_DEPLOY'));
 let database: Promise<Deno.Kv> | undefined;
 
 // Ohne funktionierenden Zähler lieber gar nicht scannen: Jeder Fehler hier bricht den Scan ab.
@@ -33,6 +34,8 @@ async function reserve(): Promise<boolean> {
     const kv = await within(10_000, database ??= Deno.openKv());
     return await within(10_000, reserveScan(kv, dailyLimit));
   } catch (e) {
+    // Alte Verbindung freigeben, damit keine verspätete Buchung mehr ankommt
+    database?.then((kv) => kv.close()).catch(() => {});
     database = undefined;
     console.error(`Tageszähler nicht erreichbar: ${e instanceof Error ? e.name : 'unbekannt'}`);
     throw new ScanError('failed');

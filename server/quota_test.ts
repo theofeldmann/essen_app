@@ -31,6 +31,9 @@ Deno.test('Tag und Limit', () => {
 
 Deno.test('nur eine Datenbank im Netz zählt als gemeinsamer Zähler', () => {
   equal(isSharedKv('https://api.deno.com/v2/databases/x/connect'), true);
+  equal(isSharedKv('default', 'https://example.com/db/'), true);
+  equal(isSharedKv(undefined, 'https://example.com/db/'), false);
+  equal(isSharedKv('kv.sqlite', '/tmp/'), false);
   for (const local of [undefined, '', ':memory:', '/tmp/kv.sqlite']) equal(isSharedKv(local), false);
 });
 
