@@ -16,7 +16,7 @@ export function clearAccessCode(): void {
   getStore().remove(CODE_KEY);
 }
 
-export type ScanFailure = ScanErrorCode | 'offline' | 'unreachable' | 'timeout' | 'cancelled';
+export type ScanFailure = ScanErrorCode | 'offline' | 'unreachable' | 'cancelled';
 
 const MESSAGES: Record<ScanFailure, string> = {
   bad_code: 'Der Zugangscode stimmt nicht. Bitte gib ihn noch einmal ein.',
@@ -35,7 +35,7 @@ const MESSAGES: Record<ScanFailure, string> = {
   failed: 'Beim Scannen ist etwas schiefgegangen. Bitte versuch es noch einmal.',
   offline: 'Du bist offline. Zum Scannen brauchst du Internet.',
   unreachable: 'Der Scan-Server antwortet nicht. Vielleicht ist das Supabase-Projekt pausiert.',
-  timeout: 'Das hat zu lange gedauert. Bitte versuch es noch einmal.',
+  timeout: 'Das hat zu lange gedauert. Nimm weniger Fotos auf einmal oder versuch es später noch einmal.',
   cancelled: 'Abgebrochen.',
 };
 

@@ -19,6 +19,7 @@ export type ScanErrorCode =
   | 'key_invalid'
   | 'no_credit'
   | 'busy'
+  | 'timeout'
   | 'failed';
 
 const STATUS: Record<ScanErrorCode, number> = {
@@ -35,6 +36,7 @@ const STATUS: Record<ScanErrorCode, number> = {
   key_invalid: 502,
   no_credit: 502,
   busy: 503,
+  timeout: 504,
   failed: 502,
 };
 
@@ -57,8 +59,8 @@ export type ScanDeps = {
   configured: boolean;
   /** Bucht einen Scan; false = Tageslimit erreicht. */
   reserve: () => Promise<boolean>;
-  /** Fragt Claude; wirft ScanError. */
-  read: (input: ScanInput) => Promise<unknown>;
+  /** Fragt Claude; wirft ScanError. signal: Die App hat abgebrochen. */
+  read: (input: ScanInput, signal: AbortSignal) => Promise<unknown>;
   now?: () => number;
   log?: (message: string) => void;
 };
@@ -148,12 +150,13 @@ export function createHandler(deps: ScanDeps): (req: Request) => Promise<Respons
     const seen = tries.get(ip);
     const active = seen && seen.until > now() ? seen : undefined;
     if (active && active.count >= MAX_TRIES) throw new ScanError('too_many_tries');
+    // Vor dem ersten await zählen, sonst rutschen gleichzeitige Versuche durch
+    if (tries.size > 1000) tries.clear();
+    tries.set(ip, { count: (active?.count ?? 0) + 1, until: active?.until ?? now() + TRY_WINDOW_MS });
     if (await sameSecret(decodeHeader(req.headers.get('x-access-code')), deps.accessCode ?? '')) {
       tries.delete(ip);
       return;
     }
-    if (tries.size > 1000) tries.clear();
-    tries.set(ip, { count: (active?.count ?? 0) + 1, until: active?.until ?? now() + TRY_WINDOW_MS });
     throw new ScanError('bad_code');
   };
 
@@ -163,7 +166,7 @@ export function createHandler(deps: ScanDeps): (req: Request) => Promise<Respons
     await checkCode(req);
     const input = parseInput(await readBody(req));
     if (!(await deps.reserve())) throw new ScanError('daily_limit');
-    const recipe = sanitizeScan(await deps.read(input));
+    const recipe = sanitizeScan(await deps.read(input, req.signal));
     if (!recipe) throw new ScanError('unreadable');
     return recipe;
   };

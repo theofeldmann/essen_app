@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 import { emptyIngredient, emptyStep, localId, type Draft } from '@/features/editor/draft';
 import { formatNumber } from '@/lib/scaling';
 import { getStore, readJson, writeJson } from '@/lib/storage';
@@ -43,9 +45,26 @@ export function scanToDraft(scan: ScanResult): ScanDraft {
   };
 }
 
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+/** Liegt noch ein ungesichertes gescanntes Rezept da? */
+export function useHasScanDraft(): boolean {
+  const has = () => loadScanDraft() !== null;
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    has,
+    has,
+  );
+}
+
 /** Bleibt bis zum Sichern oder Verwerfen gespeichert, damit ein Neuladen den Scan nicht kostet. */
 export function storeScanDraft(value: ScanDraft): void {
   writeJson(DRAFT_KEY, value);
+  emit();
 }
 export function loadScanDraft(): ScanDraft | null {
   const value = readJson<ScanDraft | null>(DRAFT_KEY, null);
@@ -53,4 +72,5 @@ export function loadScanDraft(): ScanDraft | null {
 }
 export function clearScanDraft(): void {
   getStore().remove(DRAFT_KEY);
+  emit();
 }

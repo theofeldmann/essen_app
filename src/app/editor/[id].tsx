@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,7 +21,7 @@ import {
   type DraftStep,
 } from '@/features/editor/draft';
 import type { ValidationIssue } from '@/features/editor/validate';
-import { clearScanDraft, loadScanDraft } from '@/features/scan/scan-draft';
+import { clearScanDraft, loadScanDraft, storeScanDraft } from '@/features/scan/scan-draft';
 import { confirm } from '@/lib/confirm';
 import { clearProgress } from '@/features/cook/cook-state';
 import { deleteOwnRecipe, getOwnRecipes, getRecipe, isBuiltinId, saveOwnRecipe } from '@/lib/recipes-store';
@@ -44,13 +44,20 @@ type EditorProps = {
   hints?: string[];
 };
 
-function Editor({ initial, isNew, fromScan = false, hints = [] }: EditorProps) {
+const NO_HINTS: string[] = [];
+
+function Editor({ initial, isNew, fromScan = false, hints = NO_HINTS }: EditorProps) {
   const { colors, scheme } = useTokens();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState<Draft>(initial);
   const [issues, setIssues] = useState<ValidationIssue[]>([]);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const red = scheme === 'dark' ? '#FF6961' : '#D70015';
+
+  // Korrekturen am Scan gleich merken: Zurückwischen oder Neuladen soll sie nicht verlieren
+  useEffect(() => {
+    if (fromScan && draft !== initial) storeScanDraft({ draft, hints });
+  }, [draft, fromScan, hints, initial]);
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(initial), [draft, initial]);
   const hasOwnCopy = getOwnRecipes().some((r) => r.id === draft.id);

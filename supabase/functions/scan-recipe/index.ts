@@ -16,7 +16,9 @@ const env = (name: string) => Deno.env.get(name)?.trim() || undefined;
 const apiKey = env('ANTHROPIC_API_KEY');
 const model = env('SCAN_MODEL') ?? 'claude-haiku-5-5';
 const dailyLimit = Number(env('SCAN_DAILY_LIMIT') ?? 30);
-const allowedOrigins = (env('SCAN_ALLOWED_ORIGINS') ?? 'https://theofeldmann.github.io').split(',').map((o) => o.trim());
+const allowedOrigins = (env('SCAN_ALLOWED_ORIGINS') ?? 'https://theofeldmann.github.io').split(',').map((o) =>
+  o.trim()
+);
 
 function databaseKey(): string | undefined {
   try {
@@ -30,8 +32,12 @@ function databaseKey(): string | undefined {
 
 const url = env('SUPABASE_URL');
 const key = databaseKey();
-const database = url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
-const claude = apiKey ? new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000 }) : null;
+const database = url && key
+  ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+  : null;
+// Ohne Wiederholung, damit ein gebuchter Scan höchstens einen bezahlten Aufruf auslöst.
+// 120 s: unter dem Zeitlimit der Edge Function (150 s) und dem der App (140 s).
+const claude = apiKey ? new Anthropic({ apiKey, maxRetries: 0, timeout: 120_000 }) : null;
 
 async function reserve(): Promise<boolean> {
   const { data, error } = await database!.rpc('reserve_scan', { daily_limit: dailyLimit });
@@ -50,27 +56,30 @@ function instruction({ images, text }: ScanInput): string {
   return lines.join('\n');
 }
 
-async function read(input: ScanInput): Promise<unknown> {
+async function read(input: ScanInput, signal: AbortSignal): Promise<unknown> {
   let message: Anthropic.Message;
   try {
-    message = await claude!.messages.create({
-      model,
-      max_tokens: 12_000,
-      system: SYSTEM_PROMPT,
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
-      messages: [
-        {
-          role: 'user',
-          content: [
-            ...input.images.map(({ type, data }) => ({
-              type: 'image' as const,
-              source: { type: 'base64' as const, media_type: type, data },
-            })),
-            { type: 'text' as const, text: instruction(input) },
-          ],
-        },
-      ],
-    });
+    message = await claude!.messages.create(
+      {
+        model,
+        max_tokens: 12_000,
+        system: SYSTEM_PROMPT,
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
+        messages: [
+          {
+            role: 'user',
+            content: [
+              ...input.images.map(({ type, data }) => ({
+                type: 'image' as const,
+                source: { type: 'base64' as const, media_type: type, data },
+              })),
+              { type: 'text' as const, text: instruction(input) },
+            ],
+          },
+        ],
+      },
+      { signal },
+    );
   } catch (e) {
     throw new ScanError(errorCode(e));
   }
@@ -87,6 +96,7 @@ async function read(input: ScanInput): Promise<unknown> {
 }
 
 function errorCode(e: unknown) {
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return 'timeout';
   if (e instanceof Anthropic.APIConnectionError) return 'busy';
   if (!(e instanceof Anthropic.APIError)) return 'failed';
   console.error(`Claude API: ${e.status} ${e.type ?? ''}`);

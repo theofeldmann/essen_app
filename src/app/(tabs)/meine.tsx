@@ -8,12 +8,15 @@ import { Button, Centered, IconButton } from '@/components/ui';
 import { radius, spacing, type } from '@/design/tokens';
 import { useTokens } from '@/design/use-tokens';
 import { scanAvailable } from '@/features/scan/config';
+import { useHasScanDraft } from '@/features/scan/scan-draft';
 import { useOwnRecipes } from '@/lib/recipes-store';
 
 export default function MeineScreen() {
   const { colors } = useTokens();
   const own = useOwnRecipes();
   const create = () => router.push('/editor/neu');
+  const hasScanDraft = useHasScanDraft();
+  const resumeScan = () => router.push({ pathname: '/editor/[id]', params: { id: 'neu', quelle: 'scan' } });
   const scan = () => router.push('/scan');
 
   return (
@@ -38,6 +41,9 @@ export default function MeineScreen() {
             <Text style={[type.subheadline, { color: colors.textSecondary }]}>
               Deine eigenen Rezepte. Sie bleiben in diesem Browser gespeichert.
             </Text>
+            {hasScanDraft ? (
+              <Button title="Scan weiter prüfen" icon="pencil" variant="secondary" onPress={resumeScan} style={{ marginTop: spacing.sm }} />
+            ) : null}
           </Centered>
         }
         renderItem={({ item }) => (

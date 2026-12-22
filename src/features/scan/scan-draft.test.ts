@@ -22,6 +22,13 @@ it('verlangt fehlende Portionen vor dem Sichern', () => {
   expect(draftToRecipe(draft).issues.map((i) => i.field)).toEqual(['servings', 'steps.0.body']);
 });
 
+it('verlangt fehlende Namen und Beschreibungen vor dem Sichern', () => {
+  const { draft } = scanToDraft(
+    sanitizeScan({ ...pancakes, zutaten: [{ nr: 1, menge: 200, einheit: 'g', name: '' }], schritte: [{ titel: 'Backen', text: '' }] })!,
+  );
+  expect(draftToRecipe(draft).issues.map((i) => i.field)).toEqual(['ingredients.0.name', 'steps.0.body']);
+});
+
 it('merkt sich den Entwurf bis zum Verwerfen', () => {
   expect(loadScanDraft()).toBeNull();
   const value = scanToDraft(sanitizeScan(pancakes)!);

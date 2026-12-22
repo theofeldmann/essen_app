@@ -44,7 +44,29 @@ describe('sanitizeScan', () => {
     expect(r).toMatchObject({ title: 'Pfann kuchen böse', servings: null, totalMinutes: null, illustration: 'topf' });
     expect(r.ingredients.map((i) => [i.name, i.amount])).toEqual([['Mehl', null], ['Ei', null]]);
     expect(r.steps).toEqual([{ title: '', body: 'Los', timerSeconds: null, ingredients: [1] }]);
-    expect(r.hints).toContain('Menge bei „Mehl“ prüfen.');
+    expect(r.hints).toEqual([
+      '„Mehl“: Menge prüfen.',
+      'Schritt 1: Kein Timer übernommen (99999 Min, möglich sind höchstens 24 Stunden).',
+      'Die Anzahl 5000 geht nicht (möglich sind 1 bis 100). Bitte Anzahl und Mengen anpassen.',
+      'Gesamtzeit nicht übernommen (-3 Min).',
+    ]);
+  });
+
+  it('lässt halb Gelesenes stehen und weist darauf hin', () => {
+    const r = sanitizeScan({
+      ...pancakes,
+      portionen: 2.5,
+      zutaten: [{ nr: 1, menge: 200, einheit: 'g', name: '' }],
+      schritte: [{ titel: 'Backen', text: '', timer_minuten: 20, zutaten: [1] }],
+      unklar: [],
+    })!;
+    expect(r.ingredients).toEqual([{ amount: 200, unit: 'g', name: '', group: '', scalable: true }]);
+    expect(r.steps).toEqual([{ title: 'Backen', body: '', timerSeconds: 1200, ingredients: [0] }]);
+    expect(r.hints).toEqual([
+      'Zutat 1: Der Name fehlt (erkannt: 200 g).',
+      'Schritt 1: Die Beschreibung fehlt.',
+      'Im Rezept stehen 2,5 Portionen, eingetragen ist die gerundete Zahl.',
+    ]);
   });
 
   it('kürzt auf die Grenzen und sagt es', () => {

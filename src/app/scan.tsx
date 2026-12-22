@@ -11,7 +11,7 @@ import { useTokens } from '@/design/use-tokens';
 import { clearAccessCode, getAccessCode, requestScan, ScanFailed, setAccessCode } from '@/features/scan/api';
 import { SCAN_URL, scanAvailable } from '@/features/scan/config';
 import { pickPhotoFiles, preparePhoto, type ScanPhoto } from '@/features/scan/photos';
-import { scanToDraft, storeScanDraft } from '@/features/scan/scan-draft';
+import { loadScanDraft, scanToDraft, storeScanDraft } from '@/features/scan/scan-draft';
 import { confirm } from '@/lib/confirm';
 
 import { SCAN_LIMITS } from '../../supabase/functions/scan-recipe/recipe';
@@ -82,6 +82,12 @@ function Scan() {
       setError('Bitte gib deinen Zugangscode ein.');
       return;
     }
+    const tooMuch = text.trim().length - SCAN_LIMITS.textChars;
+    if (tooMuch > 0) {
+      setError(`Der Text ist ${tooMuch} Zeichen zu lang. Lass alles weg, was nicht zum Rezept gehört.`);
+      return;
+    }
+    if (loadScanDraft() && !(await confirm('Angefangenen Scan ersetzen?', 'Du hast noch ein gescanntes Rezept, das nicht gesichert ist.', 'Ersetzen'))) return;
     const controller = new AbortController();
     request.current = controller;
     setError(null);
@@ -182,7 +188,6 @@ function Scan() {
             onChangeText={setText}
             multiline
             editable={!scanning}
-            maxLength={SCAN_LIMITS.textChars}
             placeholder="Rezepttext hier einfügen"
           />
 
@@ -203,7 +208,7 @@ function Scan() {
               <ActivityIndicator color={colors.accent} />
               <Text style={[type.headline, { color: colors.text, textAlign: 'center' }]}>Claude liest dein Rezept …</Text>
               <Text style={[type.subheadline, { color: colors.textSecondary, textAlign: 'center' }]}>
-                Das kann bis zu einer Minute dauern. Lass die Seite so lange offen.
+                Das kann bis zu zwei Minuten dauern. Lass die Seite so lange offen.
               </Text>
               <Button title="Scan stoppen" variant="secondary" height={minTouch} onPress={stop} />
             </View>

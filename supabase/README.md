@@ -74,6 +74,10 @@ Sobald das Supabase-Projekt existiert, kommt ein zweiter Testlauf gegen die echt
 
 Freiwillige Einstellungen: `SCAN_DAILY_LIMIT` (Standard 30 pro Tag), `SCAN_MODEL`, `SCAN_ALLOWED_ORIGINS`.
 
-**Kosten begrenzen:** Das Tageslimit zählt jeden Aufruf vor Claude, auch erfolglose. Zusätzlich in der Claude Console ein monatliches Ausgabenlimit setzen.
+**Kosten begrenzen:** Das Tageslimit zählt jeden Aufruf vor Claude, auch erfolglose und abgebrochene. Pro gezähltem Scan gibt es höchstens einen Aufruf, denn der Server wiederholt nicht von selbst. Zusätzlich in der Claude Console ein monatliches Ausgabenlimit setzen.
 
-**Bekannte Grenze:** Die Sperre nach zehn falschen Codes gilt nur im Speicher der laufenden Instanz und nach der gemeldeten IP-Adresse. Gegen Erraten schützt deshalb vor allem die Länge des Codes.
+**Bekannte Grenzen:**
+
+- Die Sperre nach zehn falschen Codes gilt nur im Speicher der laufenden Instanz und nach der gemeldeten IP-Adresse, die sich fälschen lassen könnte. Gegen Erraten schützt deshalb vor allem die Länge des Codes.
+- Der Zugangscode liegt im Browser unter der Adresse `theofeldmann.github.io`. Andere GitHub-Pages-Seiten desselben Kontos könnten ihn lesen. Dort also nur eigenen, vertrauenswürdigen Code veröffentlichen.
+- Kommen später die älteren Community-Migrationen dazu, verlangt `supabase db push` vermutlich `--include-all`, weil die Scan-Migration dann schon angewendet ist.

@@ -37,7 +37,7 @@ it('liefert ein geprüftes Rezept', async () => {
   expect(res.json.recipe.title).toBe('Pfannkuchen');
   expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
   expect(res.headers.get('cache-control')).toBe('no-store');
-  expect(s.read).toHaveBeenCalledWith({ images: [{ type: 'image/jpeg', data: JPEG }], text: 'Hallo' });
+  expect(s.read).toHaveBeenCalledWith({ images: [{ type: 'image/jpeg', data: JPEG }], text: 'Hallo' }, expect.any(AbortSignal));
 });
 
 it('beantwortet die Voranfrage des Browsers nur für die eigene Seite', async () => {
@@ -91,6 +91,13 @@ it('sperrt nach zehn falschen Codes für zehn Minuten, aber nur diese Adresse', 
   expect((await s.send({ text: 'x' }, { ip: '9.9.9.9' })).status).toBe(200);
   time = 10 * 60 * 1000 + 1;
   expect((await s.send({ text: 'x' })).status).toBe(200);
+});
+
+it('lässt auch gleichzeitig höchstens zehn falsche Codes prüfen', async () => {
+  const s = setup();
+  const all = await Promise.all(Array.from({ length: 100 }, (_, i) => s.send({}, { code: `nein${i}` })));
+  expect(all.filter((r) => r.json.error === 'bad_code')).toHaveLength(10);
+  expect((await s.send({ text: 'x' })).json).toEqual({ error: 'too_many_tries' });
 });
 
 it('gibt Fehler verständlich weiter und verrät keine Einzelheiten', async () => {
