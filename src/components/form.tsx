@@ -38,12 +38,23 @@ export function Field({ label, error, flex, style, multiline, ...rest }: FieldPr
  * Umschalter im iOS-Stil. Die ganze Zeile (mind. 44 pt) ist antippbar und schaltet.
  * Aus: Rahmen in controlOutline (3:1), an: Fläche in accent.
  */
-export function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({
+  label,
+  a11yLabel,
+  value,
+  onChange,
+}: {
+  label: string;
+  /** ausführlicher Name für Screenreader */
+  a11yLabel?: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
   const { colors } = useTokens();
   return (
     <Pressable
       accessibilityRole="switch"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel ?? label}
       accessibilityState={{ checked: value }}
       aria-checked={value}
       onPress={() => onChange(!value)}

@@ -103,6 +103,8 @@ export function useVoiceControl({
       setListening(false);
       // Browser beenden die Erkennung nach Stille: neu starten, solange aktiv
       if (recRef.current === rec) setTimeout(startRecognition, retryDelay);
+      // nur diese eine Pause verlängern; ein erneuter Netzfehler setzt sie wieder
+      retryDelay = 250;
     };
     recRef.current = rec;
     const startTimer = setTimeout(() => {

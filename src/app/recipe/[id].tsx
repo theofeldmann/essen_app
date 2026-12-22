@@ -78,7 +78,7 @@ export default function RecipeScreen() {
 
           <View style={styles.body}>
             <Text style={[type.kicker, { color: colors.accent }]}>{recipeMeta(recipe, formatDuration)}</Text>
-            <Text accessibilityRole="header" style={[type.largeTitle, { color: colors.text }]}>
+            <Text accessibilityRole="header" aria-level={1} style={[type.largeTitle, { color: colors.text }]}>
               {recipe.title}
             </Text>
             {recipe.intro ? <Text style={[type.body, { color: colors.textTertiary }]}>{recipe.intro}</Text> : null}

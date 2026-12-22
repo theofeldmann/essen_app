@@ -125,7 +125,7 @@ function Editor({ initial, isNew }: { initial: Draft; isNew: boolean }) {
           <Field label="Kurzbeschreibung (optional)" value={draft.intro} onChangeText={(v) => set('intro', v)} multiline />
           <View style={styles.row}>
             <Field
-              label="Menge"
+              label="Anzahl"
               value={draft.servingsText}
               onChangeText={(v) => set('servingsText', v)}
               inputMode="numeric"
@@ -205,7 +205,10 @@ function Editor({ initial, isNew }: { initial: Draft; isNew: boolean }) {
                   flex={1}
                   style={{ backgroundColor: colors.bg }}
                 />
-                <Toggle label="umrechnen" value={ing.scalable} onChange={(v) => setIngredient(idx, { scalable: v })} />
+                <Toggle
+                  label="umrechnen"
+                  a11yLabel={`${ing.name.trim() || `Zutat ${idx + 1}`} mit Portionen umrechnen`}
+                  value={ing.scalable} onChange={(v) => setIngredient(idx, { scalable: v })} />
                 <IconButton
                   icon="trash"
                   label={`Zutat ${ing.name || idx + 1} entfernen`}

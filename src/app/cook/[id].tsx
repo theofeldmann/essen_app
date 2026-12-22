@@ -58,6 +58,16 @@ function touchPoint(e: GestureResponderEvent): { pageX: number; pageY: number } 
   return Number.isFinite(t.pageX) && Number.isFinite(t.pageY) ? { pageX: t.pageX!, pageY: t.pageY! } : null;
 }
 
+/** „1 Minute und 5 Sekunden“, „10 Minuten“, „30 Sekunden“ */
+function spokenDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  const parts: string[] = [];
+  if (m > 0) parts.push(m === 1 ? '1 Minute' : `${m} Minuten`);
+  if (s > 0 || m === 0) parts.push(s === 1 ? '1 Sekunde' : `${s} Sekunden`);
+  return parts.join(' und ');
+}
+
 function backToRecipe(recipeId: string) {
   if (router.canGoBack()) router.back();
   else router.replace({ pathname: '/recipe/[id]', params: { id: recipeId } });
@@ -207,7 +217,7 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
             speak(`Timer läuft, ${formatTimerLabel(step.timerSeconds)}.`);
           } else {
             const left = remainingSeconds(timers[step.id]);
-            speak(`Der Timer läuft noch ${Math.floor(left / 60)} Minuten und ${left % 60} Sekunden.`);
+            speak(`Der Timer läuft noch ${spokenDuration(left)}.`);
           }
           break;
         case 'read':
@@ -283,7 +293,7 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
         <View style={[styles.doneIcon, { backgroundColor: colors.accentSoft }]}>
           <Icon name="checkmark" size={48} color={colors.accent} />
         </View>
-        <Text accessibilityRole="header" style={[type.largeTitle, { color: colors.text, textAlign: 'center' }]}>
+        <Text accessibilityRole="header" aria-level={1} style={[type.largeTitle, { color: colors.text, textAlign: 'center' }]}>
           Guten Appetit!
         </Text>
         <Text style={[type.body, { color: colors.textSecondary, textAlign: 'center' }]}>{recipe.title} ist fertig.</Text>
@@ -400,7 +410,7 @@ function CookScreen({ recipe }: { recipe: Recipe }) {
         {/* Schritt */}
         <ScrollView style={styles.flex} contentContainerStyle={styles.stepContent}>
           <Animated.View style={{ gap: spacing.md, opacity: anim, transform: [{ translateX }] }}>
-            <Text accessibilityRole="header" style={[type.largeTitle, { color: colors.text }]}>
+            <Text accessibilityRole="header" aria-level={1} style={[type.largeTitle, { color: colors.text }]}>
               {stepTitle}
             </Text>
             <Text style={[type.cookBody, { color: colors.text }]}>{step.body}</Text>

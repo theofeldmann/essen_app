@@ -9,7 +9,7 @@ export function LargeTitle({ title, right }: { title: string; right?: ReactNode 
   const { colors } = useTokens();
   return (
     <View style={styles.row}>
-      <Text accessibilityRole="header" style={[type.largeTitle, { color: colors.text, flex: 1 }]}>
+      <Text accessibilityRole="header" aria-level={1} style={[type.largeTitle, { color: colors.text, flex: 1 }]}>
         {title}
       </Text>
       {right}
