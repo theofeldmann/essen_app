@@ -1,7 +1,7 @@
 import { getStore } from '@/lib/storage';
 
 import type { ScanErrorCode } from '../../../server/handler';
-import type { ScanResult } from '../../../server/recipe';
+import { SCAN_LIMITS, type ScanResult } from '../../../server/recipe';
 
 const CODE_KEY = 'schritt.scanCode.v1';
 const TIMEOUT_MS = 140_000;
@@ -60,11 +60,14 @@ export async function requestScan(
   const timer = setTimeout(cancel, TIMEOUT_MS);
   try {
     if (signal?.aborted) throw new ScanFailed('cancelled');
+    const payload = JSON.stringify(input);
+    // Vorher prüfen: Eine Absage von Vercel selbst käme hier nur als „Server antwortet nicht“ an
+    if (new Blob([payload]).size > SCAN_LIMITS.bodyBytes) throw new ScanFailed('too_large');
     const res = await fetch(url, {
       method: 'POST',
       // Kopfzeilen vertragen keine Umlaute
       headers: { 'Content-Type': 'application/json', 'X-Access-Code': encodeURIComponent(code.trim()) },
-      body: JSON.stringify(input),
+      body: payload,
       signal: controller.signal,
     });
     const body = (await res.json().catch(() => {

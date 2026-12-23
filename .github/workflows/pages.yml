@@ -37,8 +37,8 @@ jobs:
       - name: Mini-Server prüfen
         working-directory: server
         run: |
-          npx --yes deno@2.5.0 task check
-          npx --yes deno@2.5.0 task test
+          npm ci
+          npm run check
       - name: Lint
         run: npx expo lint
       - name: Web-Export

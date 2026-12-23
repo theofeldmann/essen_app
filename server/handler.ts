@@ -1,5 +1,5 @@
 /**
- * Ablauf des Rezept-Scans ohne Deno- oder SDK-Abhängigkeit, damit er sich testen lässt.
+ * Ablauf des Rezept-Scans ohne Abhängigkeit von Anbieter oder SDK, damit er sich testen lässt.
  * Reihenfolge: Herkunft → Einrichtung → Zugangscode → Eingabe → Tageslimit → Claude → Prüfung.
  * Es wird nichts gespeichert und nichts vom Inhalt protokolliert.
  */
@@ -187,7 +187,7 @@ export function createHandler(deps: ScanDeps): (req: Request) => Promise<Respons
   };
 
   /**
-   * Der Anbieter darf eine Instanz beenden, die eine Weile nichts sendet. Deshalb gehen bis zum
+   * Eine Verbindung, auf der lange nichts kommt, kann unterwegs gekappt werden. Deshalb gehen bis zum
    * Ergebnis Leerzeichen raus, die JSON.parse überliest. Der Status steht dann schon auf 200,
    * Fehler von Claude stehen darum nur im Inhalt ({ error }).
    */

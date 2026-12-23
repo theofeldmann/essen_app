@@ -4,8 +4,17 @@ import type { ScanPhoto } from './photos';
 
 export type { ScanPhoto } from './photos';
 
-/** Reicht für kleine Buchschrift und hält Kosten und Ladezeit klein. */
-const MAX_SIDE = 2000;
+/**
+ * Längste Seite und JPEG-Qualität, von gut nach klein. Die erste Stufe reicht für kleine Buchschrift
+ * und hält Kosten und Ladezeit klein; die übrigen greifen nur bei sehr detailreichen Fotos.
+ */
+const SIZES = [
+  [2000, 0.85],
+  [2000, 0.7],
+  [1600, 0.7],
+  [1200, 0.7],
+  [1000, 0.5],
+] as const;
 
 /** Öffnet die Auswahl des Geräts. Auf dem iPhone: Kamera, Mediathek oder Dateien. */
 export function pickPhotoFiles(): Promise<File[]> {
@@ -34,20 +43,19 @@ export async function preparePhoto(file: File): Promise<ScanPhoto> {
     const img = new Image();
     img.src = source;
     await img.decode();
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Kein Canvas');
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.85, 0.7, 0.5]) {
+    for (const [maxSide, quality] of SIZES) {
+      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       const uri = canvas.toDataURL('image/jpeg', quality);
       const data = uri.slice(uri.indexOf(',') + 1);
-      // Alle Fotos zusammen müssen unter die Grenze des Servers passen
-      if (uri.startsWith('data:image/jpeg') && data.length <= (SCAN_LIMITS.bodyBytes * 0.9) / SCAN_LIMITS.images) {
+      if (uri.startsWith('data:image/jpeg') && data.length <= SCAN_LIMITS.imageChars) {
         return { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, uri, data };
       }
     }

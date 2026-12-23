@@ -1,14 +1,15 @@
 /**
  * Was Claude beim Rezept-Scan liefern soll und wie die Antwort geprüft wird.
- * Ohne Importe: läuft im Mini-Server (Deno), in der App und in den Tests.
+ * Ohne Importe: läuft im Mini-Server (Vercel), in der App und in den Tests.
  */
 
 export const SCAN_LIMITS = {
   images: 4,
-  /** Base64-Zeichen pro Bild; die App verkleinert Fotos vorher deutlich darunter. */
-  imageChars: 2_500_000,
+  /** Base64-Zeichen pro Bild; die App verkleinert Fotos vorher darunter. */
+  imageChars: 900_000,
   textChars: 12_000,
-  bodyBytes: 8_000_000,
+  /** Vercel nimmt höchstens 4,5 MB an. Vier Bilder und der längste Text passen hinein. */
+  bodyBytes: 4_000_000,
   // Wie LIMITS im Editor (src/features/editor/validate.ts); ein Test hält beide gleich.
   title: 120,
   intro: 600,

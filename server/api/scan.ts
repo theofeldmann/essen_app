@@ -1,43 +1,34 @@
-// Mini-Server für den Rezept-Scan, läuft bei Deno Deploy (Einrichtung: README.md).
+// Mini-Server für den Rezept-Scan, läuft als Funktion bei Vercel (Einrichtung: ../README.md).
 //
-// Geheimnisse (nur bei Deno Deploy eintragen, nie im Code):
+// Geheimnisse (nur bei Vercel eintragen, nie im Code):
 //   ANTHROPIC_API_KEY   Schlüssel aus der Claude Console
 //   SCAN_ACCESS_CODE    selbst ausgedachter Code, mindestens 16 Zeichen
-// Freiwillig: SCAN_DAILY_LIMIT (Standard 30), SCAN_MODEL, SCAN_ALLOWED_ORIGINS (mit Komma getrennt)
-// Nur zum Testen auf dem eigenen Rechner: SCAN_LOCAL_KV=1 erlaubt einen lokalen Zähler
+// Freiwillig: SCAN_DAILY_LIMIT (Standard 30, höchstens 50), SCAN_MODEL, SCAN_ALLOWED_ORIGINS (mit Komma getrennt)
 import Anthropic from '@anthropic-ai/sdk';
 
-import { createHandler, MIN_CODE_LENGTH, ScanError, type ScanInput } from './handler.ts';
-import { isSharedKv, parseLimit, reserveScan, within } from './quota.ts';
-import { OUTPUT_SCHEMA, SYSTEM_PROMPT } from './recipe.ts';
+import { blobConnected, blobStore } from '../blob.ts';
+import { createHandler, MIN_CODE_LENGTH, ScanError, type ScanInput } from '../handler.ts';
+import { parseLimit, reserveScan, within } from '../quota.ts';
+import { OUTPUT_SCHEMA, SYSTEM_PROMPT } from '../recipe.ts';
 
-const env = (name: string) => Deno.env.get(name)?.trim() || undefined;
+const env = (name: string) => process.env[name]?.trim() || undefined;
 
 const apiKey = env('ANTHROPIC_API_KEY');
+const accessCode = env('SCAN_ACCESS_CODE');
 const model = env('SCAN_MODEL') ?? 'claude-haiku-5-5';
 const dailyLimit = parseLimit(env('SCAN_DAILY_LIMIT'));
-const allowedOrigins = (env('SCAN_ALLOWED_ORIGINS') ?? 'https://theofeldmann.github.io').split(',').map((o) =>
-  o.trim()
-);
+const allowedOrigins = (env('SCAN_ALLOWED_ORIGINS') ?? 'https://theofeldmann.github.io').split(',').map((o) => o.trim());
 
 // Ohne Wiederholung, damit ein gebuchter Scan höchstens einen bezahlten Aufruf auslöst.
-// 120 s: unter dem Zeitlimit der App (140 s).
+// 120 s: unter dem Zeitlimit der App (140 s) und dem von Vercel (vercel.json, 150 s).
 const claude = apiKey ? new Anthropic({ apiKey, maxRetries: 0, timeout: 120_000 }) : null;
-
-const counterReady = isSharedKv(env('DENO_KV_DEFAULT_PATH'), env('DENO_KV_PATH_PREFIX')) ||
-  (env('SCAN_LOCAL_KV') === '1' && !env('DENO_DEPLOY'));
-let database: Promise<Deno.Kv> | undefined;
 
 // Ohne funktionierenden Zähler lieber gar nicht scannen: Jeder Fehler hier bricht den Scan ab.
 async function reserve(): Promise<boolean> {
   try {
-    const kv = await within(10_000, database ??= Deno.openKv());
-    return await within(10_000, reserveScan(kv, dailyLimit));
+    return await within(10_000, (signal) => reserveScan(blobStore, dailyLimit, signal));
   } catch (e) {
-    // Alte Verbindung freigeben, damit keine verspätete Buchung mehr ankommt
-    database?.then((kv) => kv.close()).catch(() => {});
-    database = undefined;
-    console.error(`Tageszähler nicht erreichbar: ${e instanceof Error ? e.name : 'unbekannt'}`);
+    console.error(`Tageszähler nicht erreichbar: ${e instanceof Error ? e.message : 'unbekannt'}`);
     throw new ScanError('failed');
   }
 }
@@ -102,16 +93,18 @@ function errorCode(e: unknown) {
 
 // Hilft beim Einrichten: sagt im Protokoll, was fehlt, aber nie die Werte
 if (!claude) console.error('Es fehlt: ANTHROPIC_API_KEY');
-if ((env('SCAN_ACCESS_CODE') ?? '').length < MIN_CODE_LENGTH) console.error(`Es fehlt: SCAN_ACCESS_CODE mit mindestens ${MIN_CODE_LENGTH} Zeichen`);
-if (!counterReady) console.error('Es fehlt: eine zugewiesene Deno-KV-Datenbank');
+if ((accessCode ?? '').length < MIN_CODE_LENGTH) {
+  console.error(`Es fehlt: SCAN_ACCESS_CODE mit mindestens ${MIN_CODE_LENGTH} Zeichen`);
+}
+if (!blobConnected) console.error('Es fehlt: ein mit dem Projekt verbundener Blob-Speicher');
 
-Deno.serve(
-  createHandler({
+export default {
+  fetch: createHandler({
     allowedOrigins,
-    accessCode: env('SCAN_ACCESS_CODE'),
-    configured: !!claude && counterReady,
+    accessCode,
+    configured: !!claude && blobConnected,
     reserve,
     read,
     log: (m) => console.error(m),
   }),
-);
+};

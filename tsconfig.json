@@ -26,8 +26,8 @@
     "dist",
     "android",
     "ios",
-    "server/main.ts",
-    "server/quota.ts",
-    "server/quota_test.ts"
+    "server/node_modules",
+    "server/api",
+    "server/blob.ts"
   ]
 }

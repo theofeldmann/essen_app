@@ -1,53 +1,66 @@
+/** Tageszähler des Rezept-Scans, ohne Abhängigkeit vom Speicher (Anbindung: blob.ts). */
+
 /** Tag in Deutschland, z. B. „2026-12-22“ (das schwedische Format schreibt ihn genau so). */
 export function berlinDay(now: Date): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now);
 }
 
-const KEEP_MS = 3 * 24 * 60 * 60 * 1000;
-const ATTEMPTS = 30;
+export type CounterStore = {
+  /** Aktueller Inhalt samt Versionskennung; null = es gibt noch keinen. */
+  read: (signal: AbortSignal) => Promise<{ text: string; version: string } | null>;
+  /** Schreibt nur, wenn seit version niemand geschrieben hat (null = noch nichts da). false = jemand war schneller. */
+  write: (text: string, version: string | null, signal: AbortSignal) => Promise<boolean>;
+};
+
+const ATTEMPTS = 20;
 
 /**
  * Bucht einen Scan, solange das Tageslimit nicht erreicht ist (true = darf scannen).
- * Gespeichert wird nur eine Zahl pro Tag. Die Prüfung auf den gelesenen Stand sorgt dafür,
- * dass gleichzeitige Anfragen das Limit nicht überlisten.
+ * Gespeichert wird nur eine Zeile, z. B. „2026-12-22 7“. Weil nur auf den gelesenen Stand
+ * geschrieben wird, können gleichzeitige Anfragen das Limit nicht überlisten.
  */
-export async function reserveScan(kv: Deno.Kv, dailyLimit: number, now = new Date()): Promise<boolean> {
-  const key = ['scans', berlinDay(now)];
-  for (let i = 0; i < ATTEMPTS; i++) {
-    const entry = await kv.get<number>(key);
-    const used = entry.value ?? 0;
-    if (!(used < dailyLimit)) return false;
-    const { ok } = await kv.atomic().check(entry).set(key, used + 1, { expireIn: KEEP_MS }).commit();
-    if (ok) return true;
+export async function reserveScan(
+  store: CounterStore,
+  dailyLimit: number,
+  signal: AbortSignal,
+  now = new Date(),
+): Promise<boolean> {
+  const today = berlinDay(now);
+  for (let i = 0; i < ATTEMPTS && !signal.aborted; i++) {
+    const entry = await store.read(signal);
+    // Unlesbarer Stand: lieber nicht scannen, als bei null anzufangen
+    const seen = entry && /^(\d{4}-\d{2}-\d{2}) (\d{1,6})$/.exec(entry.text);
+    if (entry && !seen) throw new Error('Tageszähler unlesbar');
+    // Um Mitternacht kann eine andere Instanz schon beim nächsten Tag sein: nie zurückspringen
+    const current = seen && seen[1] >= today ? { day: seen[1], used: Number(seen[2]) } : { day: today, used: 0 };
+    if (current.used >= dailyLimit) return false;
+    if (await store.write(`${current.day} ${current.used + 1}`, entry?.version ?? null, signal)) return true;
     await new Promise((resolve) => setTimeout(resolve, Math.random() * 20 * (i + 1)));
   }
   throw new Error('Tageszähler überlastet');
 }
 
+/** Mehr passt nicht sicher in die 2.000 kostenlosen Schreibvorgänge im Monat. */
+export const MAX_DAILY_LIMIT = 50;
+
 /** Tageslimit aus der Einstellung. Unsinn darf den Schutz nicht abschalten. */
 export function parseLimit(value: string | undefined, fallback = 30): number {
   if (value === undefined || !/^\d{1,4}$/.test(value)) return fallback;
-  return Number(value);
+  return Math.min(Number(value), MAX_DAILY_LIMIT);
 }
 
-/**
- * Ist der Zähler für alle Instanzen derselbe? Ohne zugewiesene Datenbank meldet Deno.openKv()
- * keinen Fehler, sondern nimmt still einen Speicher pro Instanz, und das Tageslimit wäre wertlos.
- * Rechnet wie Deno selbst (ext/kv/dynamic.rs): Verbunden wird nur, wenn DENO_KV_PATH_PREFIX +
- * DENO_KV_DEFAULT_PATH eine Netzadresse ergibt; ohne Standardpfad zählt auch der Präfix nicht.
- */
-export function isSharedKv(defaultPath: string | undefined, prefix = ''): boolean {
-  return !!defaultPath && /^https?:\/\//.test(prefix + defaultPath);
-}
-
-/** Wartet höchstens ms auf das Ergebnis. */
-export async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+/** Wartet höchstens ms auf das Ergebnis und bricht die Arbeit dann über signal ab. */
+export async function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Zeit abgelaufen')), ms);
+    timer = setTimeout(() => {
+      reject(new Error('Zeit abgelaufen'));
+      controller.abort();
+    }, ms);
   });
   try {
-    return await Promise.race([work, late]);
+    return await Promise.race([work(controller.signal), late]);
   } finally {
     clearTimeout(timer);
   }
