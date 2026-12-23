@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
  * Geheimnis; geschützt wird der Scan durch Zugangscode und Tageslimit auf dem Server.
  * Leer = Scan ist noch nicht eingerichtet und wird nirgends angeboten.
  */
-const DEFAULT_URL = '';
+const DEFAULT_URL = 'https://essenapp.vercel.app/api/scan';
 
 export const SCAN_URL: string = process.env.EXPO_PUBLIC_SCAN_URL || DEFAULT_URL;
 
